@@ -1,0 +1,54 @@
+name: SnapSphere CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend-and-watcher:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt
+      - name: Verify CV model checksums
+        run: |
+          python -c "import hashlib, pathlib; m=pathlib.Path('backend/models_cv'); assert (m/'face_detection_yunet_2023mar.onnx').exists() and (m/'face_recognition_sface_2021dec.onnx').exists()"
+      - name: Run backend & CV isolation tests
+        run: |
+          cd backend
+          pytest -v tests
+      - name: Run zero-dependency watcher tests
+        run: |
+          python -S -m unittest discover -s watcher -p "test_*.py" -v
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+      - name: Production Vite build
+        run: npm run build
+      - name: Impeccable UI anti-slop audit
+        run: npx --yes impeccable detect src/

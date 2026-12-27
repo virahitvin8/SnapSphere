@@ -1,0 +1,42 @@
+# Dependencies & Environments
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Build Outputs
+frontend/dist/
+frontend/dev-dist/
+dist/
+build/
+*.tsbuildinfo
+
+# Secrets & Local Env
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*credentials*.json
+*service-account*.json
+
+# Local Runtime Data, Media, Biometrics & Watcher State
+backend/data/
+backend/storage/
+*.db
+*.sqlite
+*.sqlite3
+*.zip
+*.tar.gz
+.snapsphere_watcher/
+watcher/*.db
+
+# Logs & Test Artifacts
+*.log
+playwright-report/
+test-results/
+.DS_Store
+Thumbs.db

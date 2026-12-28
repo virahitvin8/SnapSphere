@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { QRCodeCanvas } from 'qrcode.react'
-import { Download, Minus, Plus, Printer, RotateCcw, Scan } from 'lucide-react'
+import { Download, ImagePlus, Minus, Plus, Printer, RotateCcw, Scan, X } from 'lucide-react'
 
 type Props = { name: string; kind: string; url: string }
 const themes = [
@@ -58,13 +58,28 @@ function drawFloralCorner(
   c.save()
   c.translate(cx, cy)
   c.scale(sx, sy)
+  // Soft watercolor wash behind corner florals
+  const grad = c.createRadialGradient(90, 90, 10, 90, 90, 230)
+  grad.addColorStop(0, petal2 + '55')
+  grad.addColorStop(1, petal2 + '00')
+  c.fillStyle = grad
+  c.beginPath()
+  c.arc(90, 90, 230, 0, Math.PI * 2)
+  c.fill()
+  // Classic curved botanical vine
+  c.strokeStyle = leaf
+  c.lineWidth = 3.5
+  c.beginPath()
+  c.moveTo(28, 250)
+  c.quadraticCurveTo(44, 64, 250, 28)
+  c.stroke()
   // Foliage sprigs
   const leaves: Array<[number, number, number, number, number]> = [
-    [130, 48, 42, 14, -0.35],
-    [195, 76, 36, 12, -0.2],
-    [48, 136, 42, 14, 1.2],
-    [78, 200, 36, 12, 1.35],
-    [115, 115, 38, 13, 0.78],
+    [136, 44, 46, 14, -0.35],
+    [206, 70, 38, 12, -0.2],
+    [44, 140, 46, 14, 1.2],
+    [72, 210, 38, 12, 1.35],
+    [118, 118, 42, 13, 0.78],
   ]
   c.fillStyle = leaf
   for (const [lx, ly, rx, ry, rot] of leaves) {
@@ -76,26 +91,35 @@ function drawFloralCorner(
     c.fill()
     c.restore()
   }
-  // Clustered blooms
+  // Layered classic blooms
   function bloom(bx: number, by: number, r: number, col: string) {
     c.save()
     c.translate(bx, by)
     c.fillStyle = col
-    for (let i = 0; i < 6; i++) {
-      c.rotate(Math.PI / 3)
+    for (let i = 0; i < 8; i++) {
+      c.rotate(Math.PI / 4)
       c.beginPath()
-      c.ellipse(r * 0.55, 0, r * 0.52, r * 0.36, 0, 0, Math.PI * 2)
+      c.ellipse(r * 0.52, 0, r * 0.5, r * 0.34, 0, 0, Math.PI * 2)
+      c.fill()
+    }
+    c.fillStyle = '#FFFFFF66'
+    for (let i = 0; i < 5; i++) {
+      c.rotate((Math.PI * 2) / 5)
+      c.beginPath()
+      c.ellipse(r * 0.28, 0, r * 0.26, r * 0.16, 0, 0, Math.PI * 2)
       c.fill()
     }
     c.fillStyle = '#E6BF6B'
     c.beginPath()
-    c.arc(0, 0, r * 0.24, 0, Math.PI * 2)
+    c.arc(0, 0, r * 0.22, 0, Math.PI * 2)
     c.fill()
     c.restore()
   }
-  bloom(76, 76, 44, petal1)
-  bloom(148, 62, 28, petal2)
-  bloom(62, 148, 28, petal2)
+  bloom(76, 76, 48, petal1)
+  bloom(154, 62, 30, petal2)
+  bloom(62, 154, 30, petal2)
+  bloom(216, 46, 18, petal1)
+  bloom(46, 216, 18, petal1)
   c.restore()
 }
 
@@ -169,13 +193,29 @@ function Studio({ name, kind, url }: Props) {
   const [headerY, setHeaderY] = useState<number>(initial.headerY ?? defaultLayout.headerY)
   const [artY, setArtY] = useState<number>(initial.artY ?? defaultLayout.artY)
   const [footerY, setFooterY] = useState<number>(initial.footerY ?? defaultLayout.footerY)
+  const [bgImg, setBgImg] = useState<HTMLImageElement | null>(null)
+  const [borderImg, setBorderImg] = useState<HTMLImageElement | null>(null)
+  const [logoImg, setLogoImg] = useState<HTMLImageElement | null>(null)
+  const [logoPos, setLogoPos] = useState<{ x: number; y: number }>({ x: 800, y: 1850 })
+  const [logoSize, setLogoSize] = useState<number>(220)
 
   const canvas = useRef<HTMLCanvasElement>(null)
   const qr = useRef<HTMLCanvasElement>(null)
   const printCanvas = useRef<HTMLCanvasElement>(null)
-  const drag = useRef<{ target: 'qr' | 'header' | 'art' | 'footer'; id: number; dx: number; dy: number } | null>(null)
+  const drag = useRef<{ target: 'qr' | 'header' | 'art' | 'footer' | 'logo'; id: number; dx: number; dy: number } | null>(null)
   const heading = title ?? name
   const occasion = label ?? kind
+
+  function loadImageFile(file: File | undefined, setTarget: (img: HTMLImageElement | null) => void) {
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = () => {
+      const img = new Image()
+      img.onload = () => setTarget(img)
+      img.src = String(reader.result || '')
+    }
+    reader.readAsDataURL(file)
+  }
 
   useEffect(() => {
     const c = canvas.current!.getContext('2d')!
@@ -197,6 +237,12 @@ function Studio({ name, kind, url }: Props) {
 
     c.fillStyle = paper
     c.fillRect(0, 0, 1600, 2400)
+    if (bgImg) {
+      const scale = Math.max(1600 / bgImg.width, 2400 / bgImg.height)
+      const dw = bgImg.width * scale
+      const dh = bgImg.height * scale
+      c.drawImage(bgImg, (1600 - dw) / 2, (2400 - dh) / 2, dw, dh)
+    }
     c.strokeStyle = accent
     c.lineWidth = 4
     c.strokeRect(46, 46, 1508, 2308)
@@ -204,7 +250,9 @@ function Studio({ name, kind, url }: Props) {
     c.strokeRect(63, 63, 1474, 2274)
 
     const [bKey, , p1, p2, leaf] = borders[clamp(borderStyle, 0, borders.length - 1)]
-    if (bKey !== 'none') {
+    if (borderImg) {
+      c.drawImage(borderImg, 0, 0, 1600, 2400)
+    } else if (bKey !== 'none') {
       drawFloralCorner(c, 58, 58, 1, 1, p1, p2, leaf)
       drawFloralCorner(c, 1542, 58, -1, 1, p1, p2, leaf)
       drawFloralCorner(c, 58, 2342, 1, -1, p1, p2, leaf)
@@ -248,10 +296,16 @@ function Studio({ name, kind, url }: Props) {
     }
 
     if (showArt) drawOccasionArt(c, occasion, artY, accent, ink)
+    if (logoImg) {
+      const ratio = logoImg.width / Math.max(1, logoImg.height)
+      const lw = ratio >= 1 ? logoSize : logoSize * ratio
+      const lh = ratio >= 1 ? logoSize / ratio : logoSize
+      c.drawImage(logoImg, logoPos.x - lw / 2, logoPos.y - lh / 2, lw, lh)
+    }
     ornament(footerY - 120)
     line(caption, footerY, 88, 'Georgia, serif')
     line(note || 'S N A P S P H E R E', footerY + 145, note ? 48 : 34, 'Arial, sans-serif')
-  }, [heading, occasion, caption, theme, borderStyle, pos, headerY, artY, footerY, size, link, note, script, showLabel, showArt, custom])
+  }, [heading, occasion, caption, theme, borderStyle, pos, headerY, artY, footerY, size, link, note, script, showLabel, showArt, custom, bgImg, borderImg, logoImg, logoPos, logoSize])
 
   function resize(delta: number) {
     const next = clamp(size + delta, 480, 1120)
@@ -369,6 +423,26 @@ function Studio({ name, kind, url }: Props) {
           }}
           onLostPointerCapture={() => { drag.current = null }} />}
 
+        {/* Draggable Custom Logo / Sticker */}
+        {logoImg && <button type="button" aria-label="Drag custom logo"
+          style={{ left: (logoPos.x - logoSize / 2) / 16 + '%', top: (logoPos.y - logoSize / 2) / 24 + '%', width: logoSize / 16 + '%', height: logoSize / 24 + '%' }}
+          onPointerDown={e => {
+            if (!e.isPrimary || e.button !== 0) return
+            const r = e.currentTarget.parentElement!.getBoundingClientRect()
+            drag.current = { target: 'logo', id: e.pointerId, dx: logoPos.x - ((e.clientX - r.left) * 1600) / r.width, dy: logoPos.y - ((e.clientY - r.top) * 2400) / r.height }
+            e.currentTarget.setPointerCapture(e.pointerId)
+          }}
+          onPointerMove={e => {
+            const d = drag.current
+            if (!d || d.id !== e.pointerId || d.target !== 'logo') return
+            const r = e.currentTarget.parentElement!.getBoundingClientRect()
+            setLogoPos({
+              x: clamp(((e.clientX - r.left) * 1600) / r.width + d.dx, 140, 1460),
+              y: clamp(((e.clientY - r.top) * 2400) / r.height + d.dy, 140, 2260),
+            })
+          }}
+          onLostPointerCapture={() => { drag.current = null }} />}
+
         {/* Draggable Scan Message / Footer Block */}
         <button type="button" aria-label="Drag scan message vertically"
           style={{ left: '10%', top: ((footerY - 120) / 24) + '%', width: '80%', height: '14%' }}
@@ -400,6 +474,22 @@ function Studio({ name, kind, url }: Props) {
         </div>
         <label>Venue, date or note<input maxLength={58} value={note} onChange={e => setNote(e.target.value)} /></label>
         <label>Custom background<input type="color" style={{ height: 48 }} value={custom || themes[theme][1]} onChange={e => setCustom(e.target.value)} /></label>
+      </details>
+      <details><summary>Upload custom background, border PNG &amp; logo</summary>
+        <div className="ss-row">
+          <label className="solid" style={{ cursor: 'pointer', flex: 1, textAlign: 'center' }}><ImagePlus /> Background<input hidden type="file" accept="image/*" onChange={e => { loadImageFile(e.target.files?.[0], setBgImg); e.target.value = '' }} /></label>
+          {bgImg && <button type="button" aria-label="Clear background" onClick={() => setBgImg(null)}><X /></button>}
+          <label className="solid" style={{ cursor: 'pointer', flex: 1, textAlign: 'center' }}><ImagePlus /> Border PNG<input hidden type="file" accept="image/png,image/webp" onChange={e => { loadImageFile(e.target.files?.[0], setBorderImg); e.target.value = '' }} /></label>
+          {borderImg && <button type="button" aria-label="Clear border" onClick={() => setBorderImg(null)}><X /></button>}
+        </div>
+        <div className="ss-row">
+          <label className="solid" style={{ cursor: 'pointer', flex: 1, textAlign: 'center' }}><ImagePlus /> Logo / Sticker<input hidden type="file" accept="image/*" onChange={e => { loadImageFile(e.target.files?.[0], setLogoImg); e.target.value = '' }} /></label>
+          {logoImg && <>
+            <button type="button" aria-label="Shrink logo" onClick={() => setLogoSize(s => clamp(s - 30, 100, 560))}><Minus /></button>
+            <button type="button" aria-label="Enlarge logo" onClick={() => setLogoSize(s => clamp(s + 30, 100, 560))}><Plus /></button>
+            <button type="button" aria-label="Clear logo" onClick={() => setLogoImg(null)}><X /></button>
+          </>}
+        </div>
       </details>
       <fieldset>
         <legend className="mb-2">Color &amp; floral theme</legend>

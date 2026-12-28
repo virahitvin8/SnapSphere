@@ -32,7 +32,7 @@ monitor(host)
 let created=false
 try{
  await host.goto(base,{waitUntil:'networkidle'})
- await host.getByPlaceholder('e.g. Meera & Arjun').fill('Meera & Arjun')
+ await host.getByPlaceholder('e.g. Gangotri & Sambasiva').fill('Gangotri & Sambasiva')
  await host.locator('input').first().blur()
  await shot(host,'01-create')
  await btn(host,'Create room').click()

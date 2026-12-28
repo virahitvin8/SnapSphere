@@ -23,7 +23,7 @@ async function run() {
 
     await page.goto(`${baseUrl}/`, { waitUntil: 'networkidle' });
     await page.getByRole('button', { name: /Enter Demo Studio/i }).first().click();
-    await page.locator('main').getByText(/Bhargav & Divya/i).first().waitFor({ state: 'visible', timeout: 20000 });
+    await page.locator('main').getByText(/Gangotri & Sambasiva/i).first().waitFor({ state: 'visible', timeout: 20000 });
     await page.waitForTimeout(800);
     await page.screenshot({ path: path.join(outDir, '01-host-overview.png'), fullPage: false });
 

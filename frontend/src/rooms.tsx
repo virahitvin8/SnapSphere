@@ -78,12 +78,12 @@ function Host(){
  })}}>
  <h1>One room.<br/><em>Every moment.</em></h1>
  <p>Create a private upload link for your photographer and a printable QR for guests.</p>
- <label>Names or room title<input required maxLength={70} placeholder="e.g. Meera & Arjun" value={name} onChange={e=>setName(e.target.value)}/></label>
+ <label>Names or room title<input required maxLength={70} placeholder="e.g. Gangotri & Sambasiva" value={name} onChange={e=>setName(e.target.value)}/></label>
  <label>Occasion<select value={kind} onChange={e=>choose(e.target.value)}>{events.map(x=><option key={x}>{x}</option>)}</select></label>
  {kind==='Other'&&<label>Occasion name<input required maxLength={48} value={custom} onChange={e=>setCustom(e.target.value)}/></label>}
  <button className="solid primary" disabled={!name.trim()||busy||(kind==='Other'&&!custom.trim())}>{busy?'Creating…':'Create room'}<ArrowUpRight/></button>
  </form>
- <aside aria-hidden="true"><div className="orbit"/><figure><img src="./assets/gallery-02.jpg" alt=""/><figcaption>{name||'Meera & Arjun'}</figcaption></figure><figure><img src="./assets/gallery-06.jpg" alt=""/><figcaption>together</figcaption></figure>
+ <aside aria-hidden="true"><div className="orbit"/><figure><img src="./assets/gallery-02.jpg" alt=""/><figcaption>{name||'Gangotri & Sambasiva'}</figcaption></figure><figure><img src="./assets/gallery-06.jpg" alt=""/><figcaption>together</figcaption></figure>
  <svg className="spark" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" dangerouslySetInnerHTML={{__html:icons.icons.sparkles.body}}/></aside>
  </section>
  {rooms.length>0&&<section className="past"><h2>Your rooms</h2><p>Saved on this device. Keep this browser’s site data to retain host access.</p>{rooms.map(r=><button key={r.id} onClick={()=>action('host',r)}>{r.name} · {r.kind}<ArrowUpRight/></button>)}</section>}</>:

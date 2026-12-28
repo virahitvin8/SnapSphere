@@ -309,7 +309,7 @@ async def get_or_create_demo_host_and_seed(
     live_event, live_ids = await _seed_demo_event_with_files(
         db,
         owner=demo_user,
-        title="Bhargav & Divya",
+        title="Gangotri & Sambasiva",
         function_type="Wedding reception",
         host_name="The Host Family",
         event_date="2027-02-14",

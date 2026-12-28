@@ -337,7 +337,7 @@ export function CreateEventPage() {
                     maxLength={120}
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    placeholder="Bhargav & Divya, or Aarav's 30th"
+                    placeholder="Gangotri & Sambasiva, or Aarav's 30th"
                     required
                     className={fieldInputClassName}
                   />

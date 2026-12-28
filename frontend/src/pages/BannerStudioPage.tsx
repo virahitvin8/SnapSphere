@@ -177,7 +177,7 @@ export function BannerStudioPage() {
 
   const [activeTab, setActiveTab] = useState<StudioTab>('templates');
   const [previewMode, setPreviewMode] = useState<PreviewMode>('banner');
-  const [title, setTitle] = useState('Bhargav & Divya');
+  const [title, setTitle] = useState('Gangotri & Sambasiva');
   const [config, setConfig] = useState<BannerConfigWithLayout>(() =>
     buildInitialBannerConfig(null, 'Wedding Reception')
   );
@@ -756,7 +756,7 @@ export function BannerStudioPage() {
                           index === 0
                             ? 'e.g. Saturday, 14 December · Grand Hall'
                             : index === 1
-                              ? 'e.g. Share with #BhargavAndDivya'
+                              ? 'e.g. Share with #GangotriAndSambasiva'
                               : 'Add a short note'
                         }
                         className={cn(fieldInputClassName, 'min-h-[38px] py-1.5 text-[13px]')}
@@ -1524,7 +1524,7 @@ export function BannerStudioPage() {
                     {guestConfig.text_order === 'names_first' && (
                       <>
                         <p className="font-script-banner text-[34px] leading-none" style={{ color: guestTheme.text }}>
-                          {title || 'Bhargav & Divya'}
+                          {title || 'Gangotri & Sambasiva'}
                         </p>
                         <p className="text-[12px] font-semibold uppercase tracking-[0.14em]" style={{ color: guestTheme.accent }}>
                           {config.event_label || selectedEvent?.function_type || 'Celebration'}
@@ -1544,7 +1544,7 @@ export function BannerStudioPage() {
                           {config.event_label || selectedEvent?.function_type || 'Celebration'}
                         </p>
                         <p className="font-script-banner text-[32px] leading-none" style={{ color: guestTheme.text }}>
-                          {title || 'Bhargav & Divya'}
+                          {title || 'Gangotri & Sambasiva'}
                         </p>
                         <p className="pt-2 font-serif-studio text-[18px] font-medium" style={{ color: guestTheme.text }}>
                           {guestConfig.welcome_heading}
@@ -1564,7 +1564,7 @@ export function BannerStudioPage() {
                           {guestConfig.welcome_body}
                         </p>
                         <p className="pt-2 font-script-banner text-[32px] leading-none" style={{ color: guestTheme.text }}>
-                          {title || 'Bhargav & Divya'}
+                          {title || 'Gangotri & Sambasiva'}
                         </p>
                         <p className="text-[12px] font-semibold uppercase tracking-[0.14em]" style={{ color: guestTheme.accent }}>
                           {config.event_label || selectedEvent?.function_type || 'Celebration'}
@@ -1578,7 +1578,7 @@ export function BannerStudioPage() {
                           {config.instruction || 'Scan here, get your photos'}
                         </p>
                         <p className="pt-1 font-script-banner text-[32px] leading-none" style={{ color: guestTheme.text }}>
-                          {title || 'Bhargav & Divya'}
+                          {title || 'Gangotri & Sambasiva'}
                         </p>
                         <p className="text-[12px] font-semibold uppercase tracking-[0.14em]" style={{ color: guestTheme.accent }}>
                           {config.event_label || selectedEvent?.function_type || 'Celebration'}

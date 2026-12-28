@@ -60,7 +60,7 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173`. Click **Enter Demo Studio** to explore seeded live (`Bhargav & Divya`) and past archive (`Arjun & Nisha`) projects immediately.
+Open `http://localhost:5173`. Click **Enter Demo Studio** to explore seeded live (`Gangotri & Sambasiva`) and past archive (`Arjun & Nisha`) projects immediately.
 
 ### 3. Photographer SD-Card Folder Watcher (Optional)
 

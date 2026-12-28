@@ -24,7 +24,7 @@ Open [SnapSphere](https://virahitvin8.github.io/SnapSphere/), enter names or a r
 
 Edit the title and instructions. Open **Personalize text & color** for handwriting, a date, venue or note, and a custom background. Drag the QR or use **−**, **+** and **Center**. Choose **Print** or **Download PNG**. Test a printed copy with a phone camera. Payment-only scanners may reject web links.
 
-The QR codes in these screenshots belong to a paused demonstration room. Print the banner from your own room.
+The QR codes in these screenshots belong to a paused demonstration room (`Gangotri & Sambasiva`). Print the banner from your own room.
 
 ## 3. Upload from the camera
 

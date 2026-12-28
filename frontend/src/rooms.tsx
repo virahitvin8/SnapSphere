@@ -1,5 +1,7 @@
 import {createRoot} from 'react-dom/client'
 import {useEffect,useState,useRef} from 'react'
+import { zipSync } from 'fflate'
+import { faces } from './roomFaces'
 import {QRCodeSVG} from 'qrcode.react'
 import {ArrowUpRight,ArrowLeft,Camera,Check,Copy,Download,ImagePlus,Plus,Share2,ScanFace,RefreshCw} from 'lucide-react'
 import {faCameraRetro} from '@fortawesome/free-solid-svg-icons'
@@ -163,7 +165,7 @@ function Photographer(){
  {'showDirectoryPicker' in window&&<details><summary>Automatic camera folder upload</summary>
  <p>Choose only the folder for this event. Existing and new supported files in that folder will upload while this page stays open. Subfolders are skipped.</p>
  <button onClick={watching?stop:folder}>{watching?'Stop watching':'Choose folder & start'}</button></details>}
- <small>JPG, PNG or MP4 · up to 20 MB each. The first upload loads the face models. Faces are indexed for this room only.</small>
+ <small>Select any number of JPG, PNG, or MP4 files — large photos are auto-optimized; videos up to 50 MB each. Faces are indexed for this room only.</small>
  <p role="status">{status}</p>{items.map((x,i)=><p key={i}>{x}</p>)}</>
 }
 
@@ -178,7 +180,7 @@ function Gallery(){
  async function search(file:File){
  clear();setBusy(true);setStatus('Finding your face… The first search loads the face models.')
  try{
- const vectors=await (await import('./roomFaces')).faces(file)
+ const vectors=await faces(file)
  if(vectors.length!==1)throw Error('Choose a well-lit selfie with just one face.')
  const grant=await rpc<{paths:string[];ticket:string}>('match',{id,vector:vectors[0]})
  if(!grant.paths.length){setStatus('No matches yet. Try again after the photographer uploads more photos.');return}
@@ -195,7 +197,6 @@ function Gallery(){
  async function bundle(){
  setBusy(true)
  try{
- const {zipSync}=await import('fflate')
  const files:Record<string,Uint8Array>={}
  for(const item of photos.filter(x=>chosen.includes(x.name)))files[item.name]=new Uint8Array(await item.file.arrayBuffer())
  const zip=new Blob([new Uint8Array(zipSync(files,{level:0}))],{type:'application/zip'})

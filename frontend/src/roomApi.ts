@@ -1,3 +1,5 @@
+import { faces } from './roomFaces'
+
 const base = import.meta.env.VITE_SUPABASE_URL?.replace(/\/$/,'')
 const apikey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
 const headers = {apikey,Authorization:'Bearer '+apikey}
@@ -20,8 +22,22 @@ export async function download(path:string,ticket:string){
  if(!r.ok)throw Error('Access expired. Please take a new selfie.')
  return r.blob()
 }
+async function optimizePhoto(file:File):Promise<{blob:Blob;type:'image/jpeg'|'image/png';ext:'jpg'|'png'}>{
+ if(file.size<=18*1024*1024){
+  return {blob:file,type:file.type as 'image/jpeg'|'image/png',ext:file.type==='image/png'?'png':'jpg'}
+ }
+ const bmp=await createImageBitmap(file)
+ try{
+  const scale=Math.min(1,3840/Math.max(bmp.width,bmp.height))
+  const canvas=document.createElement('canvas')
+  canvas.width=Math.max(1,Math.round(bmp.width*scale))
+  canvas.height=Math.max(1,Math.round(bmp.height*scale))
+  canvas.getContext('2d')!.drawImage(bmp,0,0,canvas.width,canvas.height)
+  const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('Photo optimization failed.')),'image/jpeg',.92))
+  return {blob,type:'image/jpeg',ext:'jpg'}
+ }finally{bmp.close()}
+}
 async function videoFaces(file:File){
- const {faces}=await import('./roomFaces')
  const video=document.createElement('video')
  video.muted=true
  video.playsInline=true
@@ -50,17 +66,20 @@ async function videoFaces(file:File){
  }finally{video.removeAttribute('src');URL.revokeObjectURL(url)}
 }
 export async function upload(file:File,id:string,key:string){
- const ext:Record<string,string>={'image/jpeg':'jpg','image/png':'png','video/mp4':'mp4'}
- if(!ext[file.type]||file.size>20971520)throw Error('Choose a JPG, PNG or MP4 up to 20 MB.')
- const hash=hex(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer())))
- const asset=await rpc<{duplicate?:boolean;uploaded:boolean;path:string}>('begin',{id,key,hash,ext:ext[file.type]})
+ const isVideo=file.type==='video/mp4'
+ const isPhoto=file.type==='image/jpeg'||file.type==='image/png'
+ if(!isVideo&&!isPhoto)throw Error('Choose a JPG, PNG or MP4 file.')
+ if(isVideo&&file.size>52428800)throw Error('MP4 videos up to 50 MB each are supported in the free tier.')
+ const prepared=isVideo?{blob:file,type:'video/mp4' as const,ext:'mp4' as const}:await optimizePhoto(file)
+ if(prepared.blob.size>52428800)throw Error('File exceeds the 50 MB storage limit.')
+ const hash=hex(new Uint8Array(await crypto.subtle.digest('SHA-256',await prepared.blob.arrayBuffer())))
+ const asset=await rpc<{duplicate?:boolean;uploaded:boolean;path:string}>('begin',{id,key,hash,ext:prepared.ext})
  if(asset.duplicate)return 'Already uploaded'
- const vectors=file.type==='video/mp4'?await videoFaces(file):await (await import('./roomFaces')).faces(file)
- if(!vectors.length)return 'Skipped · No face detected'
+ const vectors=isVideo?await videoFaces(file):await faces(prepared.blob)
  if(!asset.uploaded){
- const res=await fetch(folder+bucket+asset.path,{method:'POST',headers:{...headers,'Content-Type':file.type,'cache-control':'no-store'},body:file})
+ const res=await fetch(folder+bucket+asset.path,{method:'POST',headers:{...headers,'Content-Type':prepared.type,'cache-control':'no-store'},body:prepared.blob})
  if(!res.ok)throw Error('Could not upload. Check room access and storage capacity.')
  }
  await rpc('finish',{id,key,path:asset.path,vectors})
- return 'Ready'
+ return vectors.length?'Ready':'Ready (no face indexed)'
 }

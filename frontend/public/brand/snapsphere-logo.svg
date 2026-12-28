@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-labelledby="title desc">
+  <title id="title">SnapSphere — Scan, View, Download</title>
+  <desc id="desc">A premium royal-plum and champagne-gold camera aperture orbit mark beside the SnapSphere wordmark.</desc>
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E8D4A4"/><stop offset=".48" stop-color="#C8A45D"/><stop offset="1" stop-color="#A77C35"/></linearGradient>
+    <linearGradient id="plum" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#513078"/><stop offset="1" stop-color="#241238"/></linearGradient>
+  </defs>
+  <g transform="translate(160 160)">
+    <circle r="122" fill="none" stroke="url(#gold)" stroke-width="3"/>
+    <circle r="110" fill="none" stroke="#C8A45D" stroke-opacity=".42" stroke-width="1.5"/>
+    <circle r="91" fill="url(#plum)"/><circle r="91" fill="none" stroke="#C8A45D" stroke-width="2.4"/>
+    <g fill="none" stroke="url(#gold)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M-44-54 C-21-82 15-82 43-56 C55-44 60-28 58-13"/><path d="M58 15 C55 48 29 72-4 76 C-22 78-39 71-52 58"/><path d="M-68 30 C-82 1-72-34-47-55"/>
+    </g>
+    <g fill="#C8A45D" fill-opacity=".96" stroke="#F4E5C2" stroke-width="1.4" stroke-linejoin="round">
+      <path d="M-10-53 C15-59 38-46 47-24 C51-14 48-5 39 2 L6 28 C-2 34-15 29-16 19 L-20-28 C-21-40-19-49-10-53Z"/>
+      <path d="M48 14 C51 37 35 58 13 64 C3 67-6 62-5 51 L-2 15 C-1 4 9-3 18 3Z" fill="#A77C35"/>
+      <path d="M-48 11 C-56-11-45-35-25-45 C-15-50-5-43-6-32 L-9 17 C-10 29-22 35-31 28Z" fill="#E4CD98"/>
+    </g>
+    <circle r="19" fill="#241238" stroke="#F4E5C2" stroke-width="2.4"/><circle r="7" fill="url(#gold)"/>
+    <path d="M0-31 V-23 M31 0 H23 M0 31 V23 M-31 0 H-23" stroke="#F8F5EF" stroke-width="2" stroke-linecap="round" opacity=".86"/>
+    <path d="M69-75 C102-48 112-9 91 28 C77 53 53 68 28 72" fill="none" stroke="url(#gold)" stroke-width="2.5" stroke-linecap="round"/><circle cx="91" cy="28" r="5" fill="#C8A45D"/>
+    <path d="M-89-20 C-102-53-85-88-55-102" fill="none" stroke="#C8A45D" stroke-width="2.5" stroke-linecap="round"/><circle cx="-55" cy="-102" r="4" fill="#E8D4A4"/>
+  </g>
+  <g transform="translate(330 0)">
+    <text x="0" y="158" fill="#241238" font-size="100" font-family="'Newsreader','Baskerville','Palatino Linotype',Georgia,serif" font-weight="500" letter-spacing="-3">Snap<tspan fill="#8060A8">Sphere</tspan></text>
+    <path d="M4 194 H620" stroke="#C8A45D" stroke-width="2"/>
+    <text x="4" y="238" fill="#594B69" font-size="25" font-family="'DM Sans',Arial,sans-serif" font-weight="600" letter-spacing="7">SCAN · VIEW · DOWNLOAD</text>
+    <text x="4" y="278" fill="#8060A8" font-size="21" font-family="'Newsreader',Georgia,serif" font-style="italic">Every guest. Their own moments.</text>
+  </g>
+</svg>

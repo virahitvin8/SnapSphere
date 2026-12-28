@@ -5,6 +5,12 @@
 
 ---
 
+## Brand Assets
+
+The SnapSphere identity uses the Royal Plum × Champagne Gold palette. Approved SVG assets are in [`frontend/public/brand/`](frontend/public/brand/) and placement rules are documented in [`docs/BRAND_IDENTITY.md`](docs/BRAND_IDENTITY.md). Use the icon for compact placements and keep QR quiet zones clear.
+
+---
+
 ## What SnapSphere Does
 
 1. **Any Function, Live or Archived:** Create live projects for weddings, receptions, engagements, birthdays, baby showers, corporate summits, and festivals — or import past events directly from a USB pen drive into **Past Events / Memory Archive**.

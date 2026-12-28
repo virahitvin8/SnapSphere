@@ -188,20 +188,12 @@ export function AppShell({ children }: AppShellProps) {
           onClick={() => setDrawerOpen(false)}
           className="flex items-center gap-3 focus-visible:outline-2 focus-visible:outline-[#C8A45D]"
         >
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] border border-[#4D2F6E] bg-[#31194A]">
-            <svg viewBox="0 0 32 32" className="h-5 w-5" aria-hidden="true">
-              <rect
-                x="4"
-                y="7"
-                width="24"
-                height="18"
-                rx="4.5"
-                fill="none"
-                stroke="#F8F5EF"
-                strokeWidth="2"
-              />
-              <circle cx="16" cy="16" r="4.5" fill="none" stroke="#C8A45D" strokeWidth="2" />
-            </svg>
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#241238]">
+            <img
+              src="/brand/snapsphere-icon.svg"
+              alt=""
+              className="h-10 w-10 shrink-0 object-contain"
+            />
           </span>
           <div>
             <div className="font-serif-studio text-[21px] font-medium leading-none text-[#F8F5EF]">

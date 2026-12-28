@@ -236,15 +236,37 @@ function Gallery(){
  if(vectors.length!==1)throw Error('Choose a well-lit selfie with just one face.')
  const grant=await rpc<{paths:string[];ticket:string}>('match',{id,vector:vectors[0]})
  if(!grant.paths.length){setStatus('No matches yet. Try again after the photographer uploads more photos.');return}
- for(const [i,path] of grant.paths.entries()){
- setStatus('Opening '+(i+1)+' of '+grant.paths.length)
- const file=await download(path,grant.ticket)
- const url=URL.createObjectURL(file);urls.current.push(url)
- const name='SnapSphere-'+(i+1)+'.'+path.split('.').at(-1)
- setPhotos(prev=>[...prev,{url,name,file}])
+ let done=0
+ setStatus('Loading '+grant.paths.length+' matching '+(grant.paths.length===1?'photo…':'photos…'))
+ const results:(Media|undefined)[]=new Array(grant.paths.length)
+ let cursor=0
+ async function worker(){
+  while(cursor<grant.paths.length){
+   const i=cursor++
+   const path=grant.paths[i]
+   const blob=await download(path,grant.ticket)
+   const url=URL.createObjectURL(blob);urls.current.push(url)
+   const name='SnapSphere-'+(i+1)+'.'+path.split('.').at(-1)
+   results[i]={url,name,file:blob}
+   done+=1
+   setStatus('Loaded '+done+' of '+grant.paths.length)
+   setPhotos(results.filter((x):x is Media=>Boolean(x)))
+  }
  }
+ await Promise.all(Array.from({length:Math.min(6,grant.paths.length)},worker))
  setStatus(grant.paths.length===1?'Found 1 likely match.':'Found '+grant.paths.length+' likely matches.')
  }catch(e){setStatus(error(e))}finally{setBusy(false)}
+ }
+ function togglePick(name:string){
+  select(prev=>prev.includes(name)?prev.filter(x=>x!==name):[...prev,name])
+ }
+ async function downloadJpgs(){
+  const selected=photos.filter(x=>chosen.includes(x.name))
+  for(const [i,item] of selected.entries()){
+   const a=document.createElement('a')
+   a.href=item.url;a.download=item.name;a.click()
+   if(i<selected.length-1)await new Promise(r=>setTimeout(r,180))
+  }
  }
  async function bundle(){
  setBusy(true)
@@ -260,10 +282,20 @@ function Gallery(){
  <label className={'solid primary '+(!ok||busy?'off':'')}><Camera/> Take selfie<input className="hidden" aria-label="Take selfie" type="file" accept="image/*" capture="user" disabled={!ok||busy} onChange={e=>{const f=e.target.files?.[0];if(f)void search(f);e.target.value=''}}/></label>
  <label className="back">Choose a selfie<input className="hidden" type="file" accept="image/png,image/jpeg" disabled={!ok||busy} onChange={e=>{const f=e.target.files?.[0];if(f)void search(f);e.target.value=''}}/></label></>:null}
  <p role="status">{status}</p>
- {photos.length>0&&<><div className="line"><button onClick={()=>select(chosen.length===photos.length?[]:photos.map(p=>p.name))}>{chosen.length===photos.length?'Clear selection':'Select all'}</button><button className="solid" disabled={busy||!chosen.length} onClick={bundle}><Download/>ZIP ({chosen.length})</button></div>
- <div className="gallery">{photos.map(p=><div key={p.name}>{p.name.endsWith('.mp4')?<video controls src={p.url}/>:<img src={p.url} alt="Matching event photo"/>}
- <label><input type="checkbox" checked={chosen.includes(p.name)} onChange={e=>select(e.target.checked?[...chosen,p.name]:chosen.filter(x=>x!==p.name))}/> Select</label>
- <a download={p.name} href={p.url}>Download</a></div>)}</div>
+ {photos.length>0&&<><div className="line"><button onClick={()=>select(chosen.length===photos.length?[]:photos.map(p=>p.name))}>{chosen.length===photos.length?'Clear selection':'Select all'}</button><button className="solid" disabled={busy||!chosen.length} onClick={bundle}><Download/>ZIP ({chosen.length})</button><button disabled={busy||!chosen.length} onClick={()=>void downloadJpgs()}><Download/>JPG ({chosen.length})</button></div>
+ <div className="gallery">{photos.map(p=>{
+  const picked=chosen.includes(p.name)
+  return <div key={p.name} className={'tile'+(picked?' picked':'')}>
+   <div className="tile-media" onClick={()=>{if(!p.name.endsWith('.mp4'))togglePick(p.name)}}>
+    {p.name.endsWith('.mp4')?<video controls src={p.url}/>:<img src={p.url} alt="Matching event photo"/>}
+    <button type="button" className={'pick-dot'+(picked?' on':'')} aria-label={(picked?'Unselect ':'Select ')+p.name} aria-pressed={picked} onClick={e=>{e.stopPropagation();togglePick(p.name)}}>{picked&&<Check size={14}/>}</button>
+   </div>
+   <div className="tile-bar">
+    <label><input type="checkbox" checked={picked} onChange={()=>togglePick(p.name)}/> {picked?'Selected':'Select'}</label>
+    <a download={p.name} href={p.url}>Download</a>
+   </div>
+  </div>
+ })}</div>
  <button disabled={busy} onClick={()=>{clear();agree(false);setStatus('')}}>Finish & clear gallery</button></>}
  </>
 }

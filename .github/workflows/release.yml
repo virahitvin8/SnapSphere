@@ -23,18 +23,30 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - name: Build hosted room app
+        working-directory: frontend
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          test -n "$VITE_SUPABASE_URL"
+          [[ "$VITE_SUPABASE_PUBLISHABLE_KEY" == sb_publishable_* ]]
+          npm ci
+          npm run rooms
+          node --check dist-rooms/sw.js
       - name: Verify application
         run: |
           sha256sum -c models.sha256
           pip install -r backend/requirements.txt
           (cd backend && python -m pytest tests -q)
           python -S -m unittest discover -s watcher -p "test_*.py"
-          (cd frontend && npm ci && npm run build)
+          (cd frontend && npm run build)
       - name: Package clean source, web app and logo
         run: |
           mkdir output
           git archive --prefix="SnapSphere-$GITHUB_REF_NAME/" -o "output/SnapSphere-$GITHUB_REF_NAME-source.tar.gz" HEAD
-          (cd frontend/dist && zip -qr "../../output/SnapSphere-$GITHUB_REF_NAME-Web.zip" .)
+          (cd frontend/dist-rooms && zip -qr "../../output/SnapSphere-$GITHUB_REF_NAME-Web.zip" .)
+          zip -qr "output/SnapSphere-$GITHUB_REF_NAME-Guide.zip" README.md docs/screens/rooms frontend/public/brand packaging/assets
           (cd frontend/public && zip -qr "../../output/SnapSphere-$GITHUB_REF_NAME-Brand.zip" brand icon*)
       - uses: actions/upload-artifact@v4
         with:
@@ -58,7 +70,7 @@ jobs:
           cd output
 
           sha256sum * > "SnapSphere-$GITHUB_REF_NAME.sha256"
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "SnapSphere $GITHUB_REF_NAME" --prerelease --generate-notes --notes "The Web archive requires the SnapSphere API on the same HTTPS site. Windows, Linux, macOS, Android and iOS previews attach as each build finishes. Desktop packages are unsigned. Android is a debug APK. The unsigned iOS archive needs Apple signing. Enter the trusted HTTPS address of your SnapSphere server on launch." ./*
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "SnapSphere $GITHUB_REF_NAME" --prerelease --generate-notes --notes "[Open SnapSphere](https://virahitvin8.github.io/SnapSphere/). Create a room, share the private photographer link, and print the guest QR. No server setup. Installers appear as jobs finish. The Android APK is release-signed. Desktop previews lack publisher certificates. The iOS archive requires Apple signing. On iPhone use Safari → Share → Add to Home Screen." ./*
   native:
     needs: publish
     permissions:

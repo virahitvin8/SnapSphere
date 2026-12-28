@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import httpx
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -55,6 +56,13 @@ def _http_status_to_default_code(http_status: int) -> str:
 
 def register_exception_handlers(app: FastAPI) -> None:
     """Register global exception handlers enforcing the canonical API error envelope."""
+
+    @app.exception_handler(httpx.HTTPError)
+    async def upstream_error_handler(_request: Request, exc: httpx.HTTPError) -> JSONResponse:
+        return JSONResponse(
+            status_code=502,
+            content=error_envelope("UPSTREAM_ERROR", "External service request failed."),
+        )
 
     @app.exception_handler(SnapSphereError)
     async def snapsphere_error_handler(_request: Request, exc: SnapSphereError) -> JSONResponse:

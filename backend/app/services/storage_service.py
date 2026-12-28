@@ -5,12 +5,13 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import re
 import shutil
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urlsplit
 
 import httpx
 from fastapi import status
@@ -184,10 +185,11 @@ class CloudflareR2Storage:
         self.settings = settings or get_settings()
 
     def is_configured(self) -> bool:
-        return all(
-            bool(getattr(self.settings, attr))
-            for attr in ("r2_account_id", "r2_access_key_id", "r2_secret_access_key", "r2_bucket_name")
-        )
+        try:
+            self.ensure_configured()
+        except StorageProviderNotConfiguredError:
+            return False
+        return True
 
     def ensure_configured(self) -> None:
         missing = []
@@ -198,8 +200,15 @@ class CloudflareR2Storage:
             "r2_bucket_name": "R2_BUCKET_NAME",
         }
         for attr, env_name in mapping.items():
-            if not getattr(self.settings, attr):
+            if not (getattr(self.settings, attr) or "").strip():
                 missing.append(env_name)
+        if not missing and self.settings.production:
+            account = self.settings.r2_account_id
+            if not re.fullmatch(r"[a-zA-Z0-9-]+", account or "") or not re.fullmatch(
+                rf"https://{re.escape(account)}(?:[.](?:eu|fedramp))?[.]r2[.]cloudflarestorage[.]com",
+                self.endpoint_url,
+            ):
+                missing.append("R2_ENDPOINT_URL")
         if missing:
             raise StorageProviderNotConfiguredError(
                 provider="r2",
@@ -316,10 +325,17 @@ class GoogleDriveStorage:
 
     def ensure_configured(self) -> None:
         missing = []
-        if not self.settings.google_client_id:
+        if not (self.settings.google_client_id or "").strip():
             missing.append("GOOGLE_CLIENT_ID")
-        if not self.settings.google_client_secret:
+        if not (self.settings.google_client_secret or "").strip():
             missing.append("GOOGLE_CLIENT_SECRET")
+        if self.settings.production:
+            key = self.settings.google_drive_token_enc_key or ""
+            if len(key.strip()) < 32 or key == self.settings.jwt_secret_key:
+                missing.append("GOOGLE_DRIVE_TOKEN_ENC_KEY")
+            uri = urlsplit(self.settings.google_redirect_uri)
+            if uri.scheme != "https" or not uri.hostname or uri.username or uri.fragment:
+                missing.append("GOOGLE_REDIRECT_URI")
         if missing:
             raise StorageProviderNotConfiguredError(
                 provider="google_drive",
@@ -327,15 +343,19 @@ class GoogleDriveStorage:
                 message="Google Drive OAuth client credentials are not configured in server environment.",
             )
 
+    def _redirect(self, redirect_uri: str | None) -> str:
+        if redirect_uri is not None and redirect_uri != self.settings.google_redirect_uri:
+            raise SnapSphereError(400, "VALIDATION_ERROR", "Unexpected Google redirect URI.")
+        return self.settings.google_redirect_uri
+
     def build_auth_url(self, redirect_uri: str | None, state: str) -> str:
         self.ensure_configured()
         params = {
             "client_id": self.settings.google_client_id,
-            "redirect_uri": redirect_uri or self.settings.google_redirect_uri,
+            "redirect_uri": self._redirect(redirect_uri),
             "response_type": "code",
-            "scope": f"{GOOGLE_DRIVE_FILE_SCOPE} https://www.googleapis.com/auth/userinfo.email",
+            "scope": GOOGLE_DRIVE_FILE_SCOPE,
             "access_type": "offline",
-            "include_granted_scopes": "true",
             "prompt": "consent",
             "state": state,
         }
@@ -350,7 +370,7 @@ class GoogleDriveStorage:
                     "code": code,
                     "client_id": self.settings.google_client_id,
                     "client_secret": self.settings.google_client_secret,
-                    "redirect_uri": redirect_uri or self.settings.google_redirect_uri,
+                    "redirect_uri": self._redirect(redirect_uri),
                     "grant_type": "authorization_code",
                 },
             )
@@ -362,6 +382,8 @@ class GoogleDriveStorage:
                     details={"status": token_resp.status_code},
                 )
             token_data = token_resp.json()
+            if "scope" in token_data and GOOGLE_DRIVE_FILE_SCOPE not in token_data["scope"].split():
+                raise SnapSphereError(403, "FORBIDDEN", "Drive file access was not granted.")
             access_token = token_data["access_token"]
 
             about_resp = await client.get(
@@ -369,9 +391,8 @@ class GoogleDriveStorage:
                 params={"fields": "user(emailAddress)"},
                 headers={"Authorization": f"Bearer {access_token}"},
             )
-            email = None
-            if about_resp.status_code == 200:
-                email = about_resp.json().get("user", {}).get("emailAddress")
+            about_resp.raise_for_status()
+            email = about_resp.json().get("user", {}).get("emailAddress")
 
             return {
                 "access_token": access_token,
@@ -405,13 +426,19 @@ class GoogleDriveStorage:
         headers = {"Authorization": f"Bearer {access_token}"}
         async with httpx.AsyncClient(timeout=30.0) as client:
             if existing_folder_id:
+                if not re.fullmatch(r"[A-Za-z0-9_-]+", existing_folder_id):
+                    raise SnapSphereError(400, "VALIDATION_ERROR", "Invalid Drive folder ID.")
                 check = await client.get(
                     f"https://www.googleapis.com/drive/v3/files/{existing_folder_id}",
-                    params={"fields": "id,name,trashed"},
+                    params={"fields": "id,name,trashed,mimeType"},
                     headers=headers,
                 )
+                if check.status_code != 404:
+                    check.raise_for_status()
                 if check.status_code == 200 and not check.json().get("trashed", False):
                     data = check.json()
+                    if data.get("mimeType") != "application/vnd.google-apps.folder":
+                        raise SnapSphereError(400, "VALIDATION_ERROR", "Expected a Drive folder.")
                     return data["id"], data.get("name", folder_name)
 
             create_resp = await client.post(

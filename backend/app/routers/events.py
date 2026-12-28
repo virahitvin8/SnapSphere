@@ -19,6 +19,7 @@ from app.auth import (
     load_authorized_event,
     require_host_or_admin,
 )
+from app.config import get_settings
 from app.db import get_db
 from app.errors import SnapSphereError
 from app.models import (
@@ -119,6 +120,8 @@ async def create_event(
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, object]:
     """Create a new SnapSphere event with QR slug, banner design, and privacy controls."""
+    if "storage_provider" not in payload.model_fields_set:
+        payload.storage_provider = get_settings().storage_provider_default
     if payload.storage_provider == "r2":
         CloudflareR2Storage().ensure_configured()
     elif payload.storage_provider == "supabase":
@@ -237,6 +240,10 @@ async def update_event(
             val = getattr(payload, field)
             if isinstance(val, str):
                 val = val.strip()
+            if field == "drive_folder_id" and val != event.drive_folder_id:
+                from sqlalchemy import update
+
+                await db.execute(update(MediaAsset).where(MediaAsset.event_id == event.id).values(drive_file_id=None))
             setattr(event, field, val)
 
     if "publish_state" in payload.model_fields_set and "public_link_enabled" not in payload.model_fields_set:

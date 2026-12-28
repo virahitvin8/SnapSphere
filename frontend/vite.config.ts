@@ -8,13 +8,41 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      strategies: 'injectManifest',
-      srcDir: 'public',
-      filename: 'sw.js',
-      injectRegister: false,
-      manifest: false,
-      injectManifest: {
-        globPatterns: ['index.html', 'assets/*-????????.{js,css}', 'manifest.webmanifest', 'icon*.{svg,png}'],
+      registerType: 'autoUpdate',
+      includeAssets: [
+        'icon.svg',
+        'favicon.ico',
+        'apple-touch-icon.png',
+        'icon-192.png',
+        'icon-512.png',
+        'ota-manifest.json',
+        'assets/floral-frame.png',
+      ],
+      manifest: {
+        name: 'SnapSphere',
+        short_name: 'SnapSphere',
+        description: 'Scan · View · Download — Your function. Your memories. In your hands.',
+        theme_color: '#241238',
+        background_color: '#F8F5EF',
+        display: 'standalone',
+        start_url: '/',
+        icons: [
+          {
+            src: '/icon-192.png',
+            sizes: '192x192',
+            type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: '/icon-512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'any maskable',
+          },
+        ],
+      },
+      workbox: {
+        navigateFallbackDenylist: [/^\/api/, /^\/ota-manifest\.json/],
       },
     }),
   ],

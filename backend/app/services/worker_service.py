@@ -248,9 +248,8 @@ async def process_media_asset(media_id: str, event_id: str) -> None:
 
             if asset.storage_provider == "r2":
                 r2 = CloudflareR2Storage(settings)
-                if r2.is_configured():
-                    await r2.put_bytes(thumb_key, thumb_bytes, content_type="image/jpeg")
-                    await r2.put_bytes(preview_key, preview_bytes, content_type="image/jpeg")
+                await r2.put_bytes(thumb_key, thumb_bytes, content_type="image/jpeg")
+                await r2.put_bytes(preview_key, preview_bytes, content_type="image/jpeg")
             elif asset.storage_provider == "supabase":
                 supa = SupabaseStorage(settings)
                 if supa.is_configured():

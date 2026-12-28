@@ -31,6 +31,7 @@ from app.schemas import (
 from app.services.event_helpers import get_event_stats, log_activity
 from app.services.storage_service import (
     GOOGLE_DRIVE_FILE_SCOPE,
+    CloudflareR2Storage,
     GoogleDriveStorage,
     StorageProviderNotConfiguredError,
     SupabaseStorage,
@@ -105,6 +106,7 @@ async def get_storage_overview(
         "usage_percent": usage_pct,
         "quota_warning": usage_pct >= 80.0,
         "default_provider": settings.storage_provider_default,
+        "r2_configured": CloudflareR2Storage(settings).is_configured(),
         "supabase_configured": SupabaseStorage(settings).is_configured(),
         "supabase_bucket": settings.supabase_storage_bucket,
         "google_drive_connected": bool(user.google_drive_connected),
@@ -152,11 +154,12 @@ async def google_drive_oauth_callback(
     drive = GoogleDriveStorage()
     tokens = await drive.exchange_code(payload.code, payload.redirect_uri)
 
+    if not (tokens.get("refresh_token") or "").strip() or not tokens.get("email"):
+        raise SnapSphereError(400, "VALIDATION_ERROR", "Reconnect Google Drive with offline access.")
     user = (await db.execute(select(User).where(User.id == actor.user.id))).scalar_one()
     user.google_drive_connected = True
-    user.google_drive_email = tokens.get("email") or user.email
-    if tokens.get("refresh_token"):
-        user.google_drive_refresh_token_enc = encrypt_sensitive_value(str(tokens["refresh_token"]))
+    user.google_drive_email = tokens["email"]
+    user.google_drive_refresh_token_enc = encrypt_sensitive_value(tokens["refresh_token"])
     user.google_drive_token_expires_at = utc_now() + timedelta(seconds=int(tokens.get("expires_in", 3600)))
 
     await log_activity(
@@ -214,7 +217,10 @@ async def sync_event_backup(
                 message="Host Google Drive account is not connected via OAuth yet.",
             )
 
-        refresh_token = decrypt_sensitive_value(owner.google_drive_refresh_token_enc)
+        try:
+            refresh_token = decrypt_sensitive_value(owner.google_drive_refresh_token_enc)
+        except ValueError:
+            raise SnapSphereError(409, "CONFLICT", "Reconnect Google Drive to refresh access.") from None
         access_token = await drive.refresh_access_token(refresh_token)
         folder_name = (payload.drive_folder_name if payload else None) or f"SnapSphere - {event.title}"
         folder_id, resolved_name = await drive.ensure_visible_event_folder(
@@ -222,19 +228,27 @@ async def sync_event_backup(
             folder_name,
             existing_folder_id=event.drive_folder_id,
         )
+        same_folder = event.drive_folder_id == folder_id
         event.drive_folder_id = folder_id
         event.drive_folder_name = resolved_name
-        event.storage_provider = "google_drive"
+        # Drive is a backup. Keep the source used for uploads and guest reads.
 
         for asset in assets:
-            if asset.drive_file_id:
+            if same_folder and asset.drive_file_id:
                 skipped_count += 1
                 continue
+            asset.drive_file_id = None
             try:
-                if not storage.exists(asset.original_storage_key):
+                key = asset.original_storage_key
+                if storage.exists(key):
+                    file_bytes = storage.read_bytes(key)
+                elif asset.storage_provider == "r2":
+                    file_bytes = await CloudflareR2Storage().get_bytes(key)
+                elif asset.storage_provider == "supabase":
+                    file_bytes = await SupabaseStorage().get_bytes(key)
+                else:
                     failed_count += 1
                     continue
-                file_bytes = storage.read_bytes(asset.original_storage_key)
                 drive_id = await drive.upload_file_to_folder(
                     access_token,
                     folder_id,
@@ -246,33 +260,33 @@ async def sync_event_backup(
                 synced_count += 1
             except Exception:
                 failed_count += 1
-    elif target_provider == "supabase":
-        supa = SupabaseStorage()
-        supa.ensure_configured()
-        event.storage_provider = "supabase"
+    elif target_provider in {"r2", "supabase"}:
+        remote = CloudflareR2Storage() if target_provider == "r2" else SupabaseStorage()
+        remote.ensure_configured()
         for asset in assets:
             try:
                 if not storage.exists(asset.original_storage_key):
                     failed_count += 1
                     continue
-                await supa.put_bytes(
+                await remote.put_bytes(
                     asset.original_storage_key,
                     storage.read_bytes(asset.original_storage_key),
                     content_type=asset.mime_type,
                 )
                 for derived_key in (asset.thumbnail_storage_key, asset.preview_storage_key):
-                    if derived_key and storage.exists(derived_key):
-                        await supa.put_bytes(
+                    if derived_key:
+                        await remote.put_bytes(
                             derived_key,
                             storage.read_bytes(derived_key),
                             content_type="image/jpeg",
                         )
-                asset.storage_provider = "supabase"
+                asset.storage_provider = target_provider
                 synced_count += 1
             except Exception:
                 failed_count += 1
+        if not failed_count:
+            event.storage_provider = target_provider
     else:
-        event.storage_provider = "local"
         for asset in assets:
             if storage.exists(asset.original_storage_key):
                 synced_count += 1
@@ -282,7 +296,7 @@ async def sync_event_backup(
     now = utc_now()
     await log_activity(
         db,
-        action="storage.backup_synced",
+        action="storage.backup_failed" if failed_count else "storage.backup_synced",
         actor_role=actor.role,
         event_id=event.id,
         actor_user_id=actor.user_id,
@@ -299,7 +313,7 @@ async def sync_event_backup(
 
     return {
         "event_id": event.id,
-        "storage_provider": event.storage_provider,
+        "storage_provider": target_provider,
         "drive_folder_id": event.drive_folder_id,
         "drive_folder_name": event.drive_folder_name,
         "synced_count": synced_count,

@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="frontend/public/icon-192.png" alt="SnapSphere S-Aperture Logo" width="88" height="88" />
+</p>
+
 # SnapSphere — Scan · View · Download
 
 > **Your function. Your memories. In your hands.**  
@@ -7,7 +11,50 @@
 
 ## Brand Assets
 
-The SnapSphere identity uses the Royal Plum × Champagne Gold palette. Approved SVG assets are in [`frontend/public/brand/`](frontend/public/brand/) and placement rules are documented in [`docs/BRAND_IDENTITY.md`](docs/BRAND_IDENTITY.md). Use the icon for compact placements and keep QR quiet zones clear.
+The SnapSphere identity uses the Royal Plum (`#241238`) × Champagne Gold (`#C8A45D`) × Warm Ivory (`#F8F5EF`) palette. Approved SVG & raster assets live in [`frontend/public/brand/`](frontend/public/brand/), [`frontend/public/icon.svg`](frontend/public/icon.svg), and [`packaging/assets/`](packaging/assets/), with placement rules in [`docs/BRAND_IDENTITY.md`](docs/BRAND_IDENTITY.md). Use the compact `S`-aperture mark for app icons/favicons and keep QR quiet zones clear.
+
+---
+
+## Interface Walkthrough (Real Captured Screens)
+
+### Host & Photographer Studio
+
+| Host Overview | Create Event (Live or Archive) | Banner Studio |
+| :---: | :---: | :---: |
+| ![Host Overview](docs/screens/01-host-overview.png) | ![Create Event](docs/screens/02-create-event.png) | ![Banner Studio](docs/screens/03-banner-studio.png) |
+
+| QR & Sharing Board | Past-Event Pen-Drive Import | Storage, R2 & Drive Backup |
+| :---: | :---: | :---: |
+| ![QR & Sharing](docs/screens/04-qr-sharing.png) | ![Archive Import](docs/screens/05-archive-import.png) | ![Storage & Backup](docs/screens/06-storage-backup.png) |
+
+### Mobile Guest Experience (`390×844` QR Scan → Face Match → Gallery)
+
+| Guest QR Landing | Consent-First Face Scan | Personal Matched Gallery |
+| :---: | :---: | :---: |
+| ![Guest Landing](docs/screens/07-guest-landing.png) | ![Guest Face Scan](docs/screens/08-guest-face-scan.png) | ![Guest Gallery](docs/screens/09-guest-gallery.png) |
+
+---
+
+## How to Use SnapSphere
+
+1. **Host — Create a Live Event or Past-Event Archive**
+   - Sign in (or click **Enter Demo Studio** locally) and open **Create Event** (`/events/new`).
+   - Enter event title, couple/celebrant names, venue, date, and choose **Live Event** or **Past Archive**.
+   - Customize the theme (Royal Purple × Champagne Gold or 7 additional themes), text order (`names_first`, `event_first`, `welcome_first`, `scan_first`), and persistent guest welcome/status notices in **Banner Studio** (`/banner`).
+   - Export the print-ready **PNG**, **PDF**, or **SVG** QR board from **QR & Sharing** (`/qr`).
+2. **Photographer — Live SD-Card Watcher or Browser Upload**
+   - Generate a revocable event invite token (`ss_inv_...`) from the host studio.
+   - Upload directly via the browser uploader (resumable chunked uploads with SHA-256 deduplication) or run the zero-dependency Python watcher against a connected SD-card reader:
+     ```powershell
+     python watcher/card_watcher.py --token <INVITE_TOKEN> --watch-dir D:\DCIM --label "Stage Cam 1"
+     ```
+3. **Host — Past-Event Pen-Drive Import**
+   - Plug in a USB pen drive with past wedding/function photos, open **Archive Import** (`/archive/import`), and batch-upload the folder.
+   - All photos are indexed with YuNet + SFace 128-D embeddings so guests can scan the persistent archive QR anytime until the host deactivates it.
+4. **Guest — Scan QR, Match Face, Download Originals**
+   - Scan the venue or archive QR with any phone camera or Google Lens (no app install required).
+   - Tap **Scan Face ID** to capture a live selfie (processed in memory and discarded immediately).
+   - View **only** the photos and videos containing your face (strict face isolation), then download individual originals or a streaming **ZIP** bundle.
 
 ---
 
@@ -120,10 +167,11 @@ python watcher/card_watcher.py --token <INVITE_TOKEN> --watch-dir D:\DCIM --labe
 ## Verification Status
 
 Latest local verification summary (see [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md)):
-- Backend + Watcher pytest: `34 passed` (`test_api_isolation.py`, `test_cv_isolation.py`, `test_v11_archive_notices.py`, `watcher/test_watcher.py`)
-- Zero-dependency Watcher `unittest` (`python -S`): `10` tests `OK`
-- Frontend TypeScript (`tsc --noEmit`), Vite PWA build, `impeccable detect src/`, and headless Chrome desktop/mobile E2E: passed
-- **Not tested against live external credentials:** PostgreSQL + `pgvector`, Cloudflare R2, and Google Drive OAuth require provisioned production keys; native iOS/Android camera apps require physical devices.
+- Backend + Watcher pytest: `39 passed, 1 skipped` (`test_api_isolation.py`, `test_cv_isolation.py`, `test_supabase_and_storage.py`, `test_v11_archive_notices.py`, `watcher/test_watcher.py`; live Supabase suite `3 passed` with `SNAPSPHERE_RUN_LIVE_SUPABASE_TESTS=1`)
+- Zero-dependency Watcher `unittest` (`python -S`): `11` tests `OK`
+- Packaging contract tests (`packaging/check.cjs`): `2 passed`
+- Frontend TypeScript (`tsc --noEmit`), Vite PWA build, `impeccable detect src/` (`0` anti-patterns), and headless Chrome desktop/mobile E2E (`tour.mjs`): passed
+- **Not tested against live external credentials:** Cloudflare R2, Google Drive OAuth, and publisher/Apple/Android signing secrets require provisioned production keys; native iOS/Android camera apps require physical devices.
 
 ---
 

@@ -1,0 +1,7 @@
+{
+  "app": "SnapSphere",
+  "version": "0.3.0",
+  "releaseTag": "v0.3.0",
+  "channel": "stable",
+  "notes": "Royal Purple x Champagne Gold S-Aperture logo, OTA updates, Supabase pgvector, and cross-platform packaging"
+}

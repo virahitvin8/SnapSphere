@@ -20,6 +20,7 @@ import {
   UploadCloud,
   X,
 } from 'lucide-react';
+import { OtaUpdateBanner } from './OtaUpdateBanner';
 import { Button, cn, formatBytes, StatusPill, useAuth } from './ui';
 
 interface NavEntry {
@@ -475,6 +476,7 @@ export function AppShell({ children }: AppShellProps) {
 
         {/* Page Container */}
         <main className="mx-auto w-full max-w-[1320px] flex-1 px-4 py-6 sm:px-6 sm:py-8 xl:px-10">
+          <OtaUpdateBanner />
           {children}
         </main>
       </div>

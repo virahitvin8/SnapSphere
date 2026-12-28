@@ -307,7 +307,7 @@ class UpdateEventRequest(BaseModel):
     strict_face_isolation: bool | None = None
     pin: str | None = None
     storage_provider: Literal["local", "r2", "google_drive", "supabase"] | None = None
-    drive_folder_id: str | None = Field(default=None, max_length=256)
+    drive_folder_id: str | None = Field(default=None, max_length=256, pattern=r"^[A-Za-z0-9_-]+$")
     retention_days: int | None = Field(default=None, ge=1, le=3650)
 
     @field_validator("pin")
@@ -404,7 +404,7 @@ class GoogleDriveCallbackRequest(BaseModel):
 
 
 class BackupSyncRequest(BaseModel):
-    target_provider: Literal["google_drive", "local", "supabase"] = "google_drive"
+    target_provider: Literal["r2", "google_drive", "local", "supabase"] = "google_drive"
     drive_folder_name: str | None = Field(default=None, max_length=160)
 
 

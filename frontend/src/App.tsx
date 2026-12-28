@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
+import { OtaUpdateBanner } from './components/OtaUpdateBanner';
 import { AuthProvider, ToastProvider } from './components/ui';
 import { ArchiveImportPage } from './pages/ArchiveImportPage';
 import { BannerStudioPage } from './pages/BannerStudioPage';
@@ -41,7 +42,17 @@ export function App() {
         <AuthProvider>
           <Routes>
             {/* Standalone mobile-first guest QR routes (no studio sidebar) */}
-            <Route path="/e/:slug" element={<GuestLandingPage />} />
+            <Route
+              path="/e/:slug"
+              element={
+                <>
+                  <div className="px-4 pt-3">
+                    <OtaUpdateBanner compact />
+                  </div>
+                  <GuestLandingPage />
+                </>
+              }
+            />
             <Route path="/e/:slug/scan" element={<FaceMatchPage />} />
             <Route path="/e/:slug/gallery" element={<MyPhotosGalleryPage />} />
 

@@ -38,5 +38,6 @@ watcher/*.db
 *.log
 playwright-report/
 test-results/
+.pytest-run-*/
 .DS_Store
 Thumbs.db

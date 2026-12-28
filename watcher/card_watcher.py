@@ -1653,7 +1653,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--watch-dir",
-        required=True,
+        required=False,
+        default=None,
         type=Path,
         help="Path to mounted SD card DCIM folder or tethered shoot directory",
     )
@@ -1715,6 +1716,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Enable verbose debug logging",
     )
+    parser.add_argument(
+        "--check-update",
+        action="store_true",
+        help="Check GitHub Releases for a newer SnapSphere Card Watcher build and exit",
+    )
     return parser
 
 
@@ -1735,10 +1741,39 @@ def configure_logging(verbose: bool = False) -> logging.Logger:
     return logger
 
 
+WATCHER_VERSION = "0.3.0"
+GITHUB_RELEASES_API = "https://api.github.com/repos/virahitvin8/SnapSphere/releases/latest"
+
+
+def check_watcher_update(timeout: float = 10.0) -> int:
+    """Check GitHub Releases for a newer SnapSphere release without third-party dependencies."""
+    req = urllib.request.Request(
+        GITHUB_RELEASES_API,
+        headers={"Accept": "application/vnd.github+json", "User-Agent": f"SnapSphere-Watcher/{WATCHER_VERSION}"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+        latest_tag = str(payload.get("tag_name") or "").lstrip("v")
+        html_url = str(payload.get("html_url") or "")
+        print(f"Current watcher version: {WATCHER_VERSION}")
+        if latest_tag and latest_tag != WATCHER_VERSION:
+            print(f"Update available: v{latest_tag} ({html_url})")
+        else:
+            print("SnapSphere Card Watcher is up to date.")
+        return 0
+    except Exception as exc:
+        print(f"Could not check updates: {exc}")
+        return 1
+
+
 def parse_config(argv: Optional[list[str]] = None) -> WatcherConfig:
     """Parse CLI arguments and environment fallbacks into WatcherConfig."""
     parser = build_arg_parser()
     args = parser.parse_args(argv)
+
+    if not args.watch_dir:
+        parser.error("--watch-dir is required unless --check-update is used.")
 
     token = (args.token or os.environ.get(ENV_TOKEN_KEY) or "").strip()
     if not token:
@@ -1775,6 +1810,9 @@ def parse_config(argv: Optional[list[str]] = None) -> WatcherConfig:
 
 def main(argv: Optional[list[str]] = None) -> int:
     """CLI entry point for the SnapSphere photographer card watcher."""
+    pre_args = build_arg_parser().parse_known_args(argv)[0]
+    if getattr(pre_args, "check_update", False):
+        return check_watcher_update()
     config = parse_config(argv)
     logger = configure_logging(config.verbose)
     logger.info(

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="SnapSphere logo">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#351B52" />
+      <stop offset="100%" stop-color="#190C28" />
+    </linearGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E6C682" />
+      <stop offset="55%" stop-color="#C8A45D" />
+      <stop offset="100%" stop-color="#A6823D" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)" />
+  <rect x="20" y="20" width="472" height="472" rx="96" fill="none" stroke="url(#gold)" stroke-opacity="0.35" stroke-width="4" />
+  <!-- Viewfinder corner brackets -->
+  <path d="M96 148 V104 H140 M372 104 H416 V148 M416 364 V408 H372 M140 408 H96 V364" fill="none" stroke="url(#gold)" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" />
+  <!-- Outer Aperture Sphere -->
+  <circle cx="256" cy="256" r="134" fill="none" stroke="url(#gold)" stroke-width="18" />
+  <circle cx="256" cy="256" r="106" fill="none" stroke="#F8F5EF" stroke-opacity="0.24" stroke-width="4" />
+  <!-- Sculpted S-monogram lens path -->
+  <path d="M306 202 C306 176 284 162 256 162 C226 162 204 178 204 202 C204 228 228 240 258 248 C290 256 312 268 312 298 C312 328 286 348 252 348 C220 348 198 332 196 306" fill="none" stroke="#F8F5EF" stroke-width="26" stroke-linecap="round" />
+  <!-- Shutter focus node -->
+  <circle cx="348" cy="164" r="14" fill="url(#gold)" />
+</svg>

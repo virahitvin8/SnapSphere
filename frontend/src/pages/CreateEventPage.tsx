@@ -173,9 +173,9 @@ export function CreateEventPage() {
         </Panel>
       )}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div className="max-w-4xl space-y-6">
         {/* Main Form Panel */}
-        <Panel className="lg:col-span-8">
+        <Panel>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -516,8 +516,8 @@ export function CreateEventPage() {
           </form>
         </Panel>
 
-        {/* Right Side Guide */}
-        <div className="space-y-6 lg:col-span-4">
+        {/* Guide Summary Strip */}
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <Panel
             title="Your event, one link"
             description="SnapSphere keeps host ownership, camera or USB uploads, and guest delivery cleanly separated."

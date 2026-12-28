@@ -763,3 +763,88 @@ def test_zero_match_never_pads_and_event_delete_purges_all(api_client: tuple[Tes
 
     assert client.get(f"/api/events/{event['id']}", headers=headers).status_code == 404
     assert client.get(f"/api/guest/e/{event['slug']}").status_code == 404
+
+
+def test_production_storage_guards(api_client, monkeypatch):
+    from app.config import Settings
+    from app.services.storage_service import CloudflareR2Storage, GoogleDriveStorage, StorageProviderNotConfiguredError
+
+    client, _ = api_client
+    with pytest.raises(ValueError, match="JWT_SECRET_KEY"):
+        Settings(app_env="production", jwt_secret_key="short")
+    cfg = get_settings()
+    monkeypatch.setattr(cfg, "app_env", "production")
+    assert client.post("/api/auth/demo-session").status_code == 404
+    cfg.google_client_id = cfg.google_client_secret = "fixture"
+    with pytest.raises(StorageProviderNotConfiguredError) as err:
+        GoogleDriveStorage(cfg).ensure_configured()
+    assert "GOOGLE_DRIVE_TOKEN_ENC_KEY" in err.value.details["required_env"]
+    cfg.r2_account_id = cfg.r2_bucket_name = cfg.r2_access_key_id = cfg.r2_secret_access_key = "fixture"
+    cfg.r2_endpoint_url = "http://invalid.example"
+    assert not CloudflareR2Storage(cfg).is_configured()
+
+
+def test_r2_drive_backup_and_retries(api_client, monkeypatch):
+    from urllib.parse import parse_qs, urlsplit
+
+    import httpx
+
+    client, root = api_client
+    cfg = get_settings()
+    cfg.google_client_id = cfg.google_client_secret = "fixture"
+    headers, _ = _register_and_auth(client, "storage@example.org", "Storage Host")
+    event = _create_event(client, headers)
+    eid = event["id"]
+    sync = f"/api/events/{eid}/backup/sync"
+    auth = "/api/storage/google-drive/auth-url"
+    callback = "/api/storage/google-drive/callback"
+    assert client.post(auth, headers=headers, json={"redirect_uri": "https://invalid.example"}).status_code == 400
+    oauth = client.post(auth, headers=headers).json()
+    assert parse_qs(urlsplit(oauth["auth_url"]).query)["scope"] == oauth["scopes"]
+    payload = {"state": oauth["state"], "code": "fixture"}
+    objects = {}
+    uploads = []
+    folder = "one"
+    grant = {"access_token": "fixture"}
+
+    def respond(req):
+        path = req.url.path
+        if req.url.host == "fixture.r2.cloudflarestorage.com":
+            assert req.headers["authorization"].startswith("AWS4-HMAC-SHA256 ")
+            if req.method == "PUT":
+                objects[path] = req.content
+                return httpx.Response(200)
+            return httpx.Response(200, content=objects[path])
+        if path == "/token":
+            return httpx.Response(200, json=grant)
+        if path.endswith("/about"):
+            return httpx.Response(200, json={"user": {"emailAddress": "drive@example.org"}})
+        if path.startswith("/upload/"):
+            uploads.append(req.content)
+            return httpx.Response(200, json={"id": "photo"})
+        if path.endswith("/one") and folder != "one":
+            return httpx.Response(404)
+        return httpx.Response(200, json={"id": folder, "mimeType": "application/vnd.google-apps.folder"})
+
+    original = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: original(transport=httpx.MockTransport(respond), **kw))
+    assert client.post(callback, headers=headers, json=payload).status_code == 400
+    grant["refresh_token"] = "offline-fixture"
+    connected = client.post(callback, headers=headers, json=payload)
+    assert connected.status_code == 200 and "offline-fixture" not in connected.text
+    data = (ASSETS_DIR / "gallery-01.jpg").read_bytes()
+    assert client.post(f"/api/uploads/{eid}/direct", headers=headers,
+                       files={"file": ("photo.jpg", data, "image/jpeg")}).status_code == 201
+    cfg.r2_account_id = cfg.r2_bucket_name = cfg.r2_access_key_id = cfg.r2_secret_access_key = "fixture"
+    cfg.r2_endpoint_url = None
+    assert client.post(sync, headers=headers, json={"target_provider": "r2"}).json()["synced_count"] == 1
+    assert len(objects) == 3
+    next((root / "events" / eid / "originals").glob("*.jpg")).unlink()
+    assert client.post(sync, headers=headers).json()["synced_count"] == 1
+    assert data in uploads[0]
+    assert client.post(sync, headers=headers).json()["skipped_count"] == 1
+    folder = "two"
+    assert client.post(sync, headers=headers).json()["synced_count"] == 1
+    assert len(uploads) == 2
+    overview = client.get("/api/storage/overview", headers=headers).json()
+    assert overview["events"][0]["storage_provider"] == "r2"

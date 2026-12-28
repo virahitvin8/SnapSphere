@@ -1,6 +1,6 @@
 {
   "name": "snapsphere",
-  "version": "1.0.0",
+  "version": "0.3.0",
   "private": true,
   "description": "SnapSphere event photo delivery",
   "author": "SnapSphere",
@@ -31,7 +31,6 @@
     },
     "mac": {
       "target": "dmg",
-      "identity": null,
       "extendInfo": {
         "NSCameraUsageDescription": "Take a selfie to find your event photos."
       }

@@ -110,6 +110,8 @@ async def create_demo_session(
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, object]:
     """Create or resume a non-privileged demo host session with seeded live & archive events."""
+    if get_settings().production:
+        raise SnapSphereError(404, "RESOURCE_NOT_FOUND", "Demo sessions are disabled.")
     demo_user, demo_event, pending_jobs = await get_or_create_demo_host_and_seed(db)
     for ev_id, media_ids in pending_jobs:
         if media_ids:

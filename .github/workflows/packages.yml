@@ -1,7 +1,27 @@
 name: Native packages
 on:
   workflow_dispatch:
+    inputs:
+      attach:
+        type: boolean
+        default: false
+        description: Attach to the existing v0.3.0 release when run on that tag
   workflow_call:
+    secrets:
+      WINDOWS_PFX_BASE64: { required: false }
+      WINDOWS_PFX_PASSWORD: { required: false }
+      MACOS_P12_BASE64: { required: false }
+      MACOS_P12_PASSWORD: { required: false }
+      APPLE_ID: { required: false }
+      APPLE_APP_SPECIFIC_PASSWORD: { required: false }
+      APPLE_TEAM_ID: { required: false }
+      ANDROID_KEYSTORE_BASE64: { required: false }
+      ANDROID_KEYSTORE_PASSWORD: { required: false }
+      ANDROID_KEY_ALIAS: { required: false }
+      ANDROID_KEY_PASSWORD: { required: false }
+      IOS_P12_BASE64: { required: false }
+      IOS_P12_PASSWORD: { required: false }
+      IOS_PROFILE_BASE64: { required: false }
     inputs:
       attach:
         type: boolean
@@ -19,8 +39,8 @@ jobs:
           - { os: windows-latest, name: Windows, file: 'dist/*.exe' }
           - { os: macos-latest, name: macOS, file: 'dist/*.dmg' }
           - { os: ubuntu-latest, name: Linux, file: 'dist/*.AppImage' }
-          - { os: ubuntu-latest, name: Android-APK, file: 'build/outputs/apk/debug/*.apk' }
-          - { os: macos-latest, name: iOS, file: 'dist/SnapSphere-unsigned.ipa' }
+          - { os: ubuntu-latest, name: Android-APK, file: 'dist/*.apk' }
+          - { os: macos-latest, name: iOS, file: 'dist/*.ipa' }
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -38,7 +58,7 @@ jobs:
           cache-dependency-path: packaging/package-lock.json
       - run: npm ci
       - run: node --test check.cjs
-      - if: matrix.name != 'Android-APK' && matrix.name != 'iOS'
+      - if: matrix.name == 'Linux'
         run: npm run desktop
       - if: matrix.name == 'Android-APK'
         uses: actions/setup-java@v4
@@ -52,39 +72,72 @@ jobs:
       - if: matrix.name == 'Android-APK'
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
-          gradle assembleDebug
       - if: matrix.name == 'iOS'
         run: |
           brew install xcodegen
           xcodegen generate
-          xcodebuild -project SnapSphere.xcodeproj -scheme SnapSphere -configuration Release \
-            -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
-          mkdir -p dist/Payload
-          cp -R build/Build/Products/Release-iphoneos/SnapSphere.app dist/Payload/
-          cd dist
-          ditto -c -k --keepParent Payload SnapSphere-unsigned.ipa
-      - uses: actions/upload-artifact@v4
-        with:
-          name: SnapSphere-${{ matrix.name }}
-          path: packaging/${{ matrix.file }}
-          if-no-files-found: error
-      - name: Attach this platform independently
-        if: inputs.attach && startsWith(github.ref, 'refs/tags/v')
+      - run: mkdir -p dist
+        shell: bash
+      - if: matrix.name == 'Windows'
+        id: Windows
         shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
-          PLATFORM: ${{ matrix.name }}
+          CSC_LINK: ${{ github.ref == 'refs/tags/v0.3.0' && github.ref_protected && secrets.WINDOWS_PFX_BASE64 || '' }}
+          CSC_KEY_PASSWORD: ${{ github.ref == 'refs/tags/v0.3.0' && github.ref_protected && secrets.WINDOWS_PFX_PASSWORD || '' }}
+        run: bash sign.sh Windows
+      - if: matrix.name == 'macOS'
+        id: macOS
+        shell: bash
+        env:
+          CSC_LINK: ${{ github.ref == 'refs/tags/v0.3.0' && github.ref_protected && secrets.MACOS_P12_BASE64 || '' }}
+          CSC_KEY_PASSWORD: ${{ github.ref == 'refs/tags/v0.3.0' && github.ref_protected && secrets.MACOS_P12_PASSWORD || '' }}
+          APPLE_ID: ${{ github.ref == 'refs/tags/v0.3.0' && github.ref_protected && secrets.APPLE_ID || '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ github.ref == 'refs/tags/v0.3.0' && github.ref_protected && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ github.ref == 'refs/tags/v0.3.0' && github.ref_protected && secrets.APPLE_TEAM_ID || '' }}
+        run: bash sign.sh macOS
+      - if: matrix.name == 'Android-APK'
+        id: Android
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ github.ref == 'refs/tags/v0.3.0' && github.ref_protected && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ github.ref == 'refs/tags/v0.3.0' && github.ref_protected && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          ANDROID_KEY_ALIAS: ${{ github.ref == 'refs/tags/v0.3.0' && github.ref_protected && secrets.ANDROID_KEY_ALIAS || '' }}
+          ANDROID_KEY_PASSWORD: ${{ github.ref == 'refs/tags/v0.3.0' && github.ref_protected && secrets.ANDROID_KEY_PASSWORD || '' }}
+        run: bash sign.sh Android-APK
+      - if: matrix.name == 'iOS'
+        id: iOS
+        shell: bash
+        env:
+          IOS_P12_BASE64: ${{ github.ref == 'refs/tags/v0.3.0' && github.ref_protected && secrets.IOS_P12_BASE64 || '' }}
+          IOS_P12_PASSWORD: ${{ github.ref == 'refs/tags/v0.3.0' && github.ref_protected && secrets.IOS_P12_PASSWORD || '' }}
+          IOS_PROFILE_BASE64: ${{ github.ref == 'refs/tags/v0.3.0' && github.ref_protected && secrets.IOS_PROFILE_BASE64 || '' }}
+        run: bash sign.sh iOS
+      - name: Stage versioned asset
+        id: stage
+        shell: bash
+        env:
+          LABEL: ${{ steps.Windows.outputs.label || steps.macOS.outputs.label || steps.Android.outputs.label || steps.iOS.outputs.label || matrix.name }}
         run: |
           set -euo pipefail
           files=(${{ matrix.file }})
           test "${#files[@]}" -eq 1
           test -s "${files[0]}"
-          case "$PLATFORM" in
-            Android-APK) label="Android-debug" ;;
-            iOS) label="iOS-unsigned" ;;
-            *) label="$PLATFORM" ;;
-          esac
-          asset="SnapSphere-$GITHUB_REF_NAME-$label.${files[0]##*.}"
+          asset="SnapSphere-v0.3.0-$LABEL.${files[0]##*.}"
           cp "${files[0]}" "$asset"
+          echo "asset=$asset" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SnapSphere-${{ matrix.name }}
+          path: packaging/${{ steps.stage.outputs.asset }}
+          if-no-files-found: error
+      - name: Attach this platform independently
+        if: inputs.attach && github.ref == 'refs/tags/v0.3.0' && (github.event_name != 'workflow_dispatch' || contains(steps.stage.outputs.asset, '-signed.'))
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          asset: ${{ steps.stage.outputs.asset }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF_NAME" = v0.3.0
           node -e 'const fs=require("node:fs"), crypto=require("node:crypto"), f=process.argv[1]; console.log(crypto.createHash("sha256").update(fs.readFileSync(f)).digest("hex")+"  "+f)' "$asset" > "$asset.sha256"
           gh release upload "$GITHUB_REF_NAME" "$asset" "$asset.sha256" --repo "$GITHUB_REPOSITORY"

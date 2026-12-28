@@ -493,11 +493,11 @@ async def complete_chunked_upload(
         await db.commit()
         raise
 
-    if event.storage_provider == "r2":
+    if asset.storage_provider == "r2":
         r2 = CloudflareR2Storage()
         r2.ensure_configured()
         await r2.put_bytes(asset.original_storage_key, dest_path.read_bytes(), content_type=detected_mime)
-    elif event.storage_provider == "supabase":
+    elif asset.storage_provider == "supabase":
         supa = SupabaseStorage()
         supa.ensure_configured()
         await supa.put_bytes(asset.original_storage_key, dest_path.read_bytes(), content_type=detected_mime)

@@ -52,6 +52,7 @@ colors:
   banner-midnight-primary: "#635274"
   banner-midnight-accent: "#f1e8d7"
   banner-midnight-text: "#f5eee0"
+  banner-midnight-border: "#c7a86a"
   banner-rose-bg: "#f3dce0"
   banner-rose-primary: "#fbede8"
   banner-rose-accent: "#684b58"

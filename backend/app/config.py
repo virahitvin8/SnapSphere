@@ -7,7 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -22,6 +22,7 @@ class Settings(BaseSettings):
         env_file=str(BACKEND_DIR / ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
+        hide_input_in_errors=True,
         case_sensitive=False,
     )
 
@@ -95,6 +96,19 @@ class Settings(BaseSettings):
 
     # Demo Seeding
     seed_demo_on_startup: bool = False
+
+    @property
+    def production(self) -> bool:
+        return self.app_env.strip().lower() in {"prod", "production"}
+
+    @model_validator(mode="after")
+    def validate_production(self) -> Settings:
+        if self.production:
+            if "jwt_secret_key" not in self.model_fields_set or len(self.jwt_secret_key.strip()) < 32:
+                raise ValueError("Production requires an explicit JWT_SECRET_KEY of at least 32 characters.")
+            if self.app_debug or self.seed_demo_on_startup or "*" in self.cors_origin_list:
+                raise ValueError("Disable debug, demo seeding and wildcard CORS in production.")
+        return self
 
     @field_validator("storage_local_dir", "cv_models_dir", mode="before")
     @classmethod

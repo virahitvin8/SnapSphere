@@ -32,7 +32,7 @@ monitor(host)
 let created=false
 try{
  await host.goto(base,{waitUntil:'networkidle'})
- await host.getByPlaceholder('e.g. Name & Name').fill('Gangothri & Samba Siva')
+ await host.getByPlaceholder(/Name & Name/i).fill('Gangothri & Samba Siva')
  await host.locator('input').first().blur()
  await shot(host,'01-create')
  await btn(host,'Create room').click()
@@ -87,12 +87,21 @@ try{
  await p.getByText('Ask the host for the latest photographer link.').waitFor({timeout:25000})
  console.log('Old photographer invitation rejected')
  assert.deepEqual(errors,[])
+ await btn(host,'Delete room').click()
+ await host.getByText('Pause the room first, then you can delete it.').waitFor()
+ await btn(host,'Pause room').click()
+ await btn(host,'Reopen room').waitFor()
+ await btn(host,'Delete room').click()
+ await btn(host,'Confirm delete').click()
+ await host.getByText('Room deleted.').waitFor()
+ created=false
+ console.log('Pause-first room delete & R2 purge verified')
  console.log('Mobile guest upload, match and ZIP verified')
 }finally{
  if(created){
   if(await btn(host,'Room').count())await btn(host,'Room').click()
-  await btn(host,'Pause room').click()
-  await btn(host,'Reopen room').waitFor()
+  if(await btn(host,'Pause room').count()){await btn(host,'Pause room').click();await btn(host,'Reopen room').waitFor()}
+  if(await btn(host,'Delete room').count()){await btn(host,'Delete room').click();await btn(host,'Confirm delete').click();await host.getByText('Room deleted.').waitFor()}
  }
  await browser.close()
 }

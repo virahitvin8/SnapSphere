@@ -37,7 +37,7 @@ function encodeRfc3986(value: string): string {
 }
 
 async function presignR2(opts: {
-  method: "GET" | "PUT";
+  method: "GET" | "PUT" | "DELETE";
   endpoint: string;
   bucket: string;
   key: string;
@@ -117,12 +117,54 @@ Deno.serve(async (req: Request) => {
     });
   }
 
-  let body: { op?: string; path?: string; ticket?: string } = {};
+  let body: { op?: string; path?: string; ticket?: string; id?: string; key?: string } = {};
   try {
     body = await req.json();
   } catch {
     return new Response(JSON.stringify({ error: "Invalid JSON" }), {
       status: 400,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+
+  const supabaseUrl = Deno.env.get("SUPABASE_URL")?.replace(/\/+$/, "") ?? "";
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+
+  if (body.op === "purge") {
+    const roomId = typeof body.id === "string" ? body.id.trim() : "";
+    const ownerKey = typeof body.key === "string" ? body.key.trim() : "";
+    if (!roomId || !ownerKey) {
+      return new Response(JSON.stringify({ error: "Invalid request" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    const listRes = await fetch(`${supabaseUrl}/rest/v1/rpc/ss_r2_purge_list`, {
+      method: "POST",
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ p_room: roomId, p_key: ownerKey }),
+    });
+    const paths: string[] = listRes.ok ? await listRes.json() : [];
+    let purged = 0;
+    for (const p of paths) {
+      const delUrl = await presignR2({
+        method: "DELETE",
+        endpoint,
+        bucket,
+        key: p,
+        accessKeyId,
+        secretAccessKey,
+        expiresSeconds: 120,
+      });
+      const delRes = await fetch(delUrl, { method: "DELETE" });
+      if (delRes.ok || delRes.status === 404) purged += 1;
+    }
+    return new Response(JSON.stringify({ purged }), {
+      status: 200,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
@@ -137,8 +179,6 @@ Deno.serve(async (req: Request) => {
     });
   }
 
-  const supabaseUrl = Deno.env.get("SUPABASE_URL")?.replace(/\/+$/, "") ?? "";
-  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
   const verifyRes = await fetch(`${supabaseUrl}/rest/v1/rpc/ss_r2_verify`, {
     method: "POST",
     headers: {

@@ -59,3 +59,11 @@ input[type=checkbox]{width:20px;height:20px;accent-color:#573372;vertical-align:
 @media(max-width:740px){header{height:72px}.brand{font-size:23px;gap:8px}.brand img{width:35px}header span{letter-spacing:1px;font-size:10px}.welcome,.pair{display:block}.welcome{padding:18px 0 12px}form{margin:auto}h1{font-size:clamp(40px,10vw,56px)}aside{display:none}.pair article{margin-bottom:14px}.qr{float:none;margin:0}.qr svg{margin:auto}.visitor{padding:24px 16px}.gallery{gap:10px}.ss-controls label{max-width:100%}.studio{padding-top:12px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .gallery>div:only-child{grid-column:1/-1}.gallery>div:only-child img{max-height:60vh;object-fit:contain}.ota{position:fixed;bottom:16px;right:16px;color:white;background:#321948;z-index:5}.ss-controls details{margin:0}.ss-controls details button{margin-top:10px}.ss-controls fieldset{border:0;padding:0;margin:0}.ss-controls legend{margin-bottom:8px}.ss-row button[aria-pressed=true]{outline:2px solid #835695;outline-offset:2px}
+.danger{color:#8b2635;border-color:#e8c5cb}.danger:hover{background:#fff5f6}.solid-danger{background:#8b2635;color:#fff;border-color:#8b2635}.solid-danger:hover{background:#6f1c28}
+.reel-card{position:relative;width:72%;margin:7% auto 0;padding:12px;border-radius:18px;background:#fffefa;box-shadow:0 16px 38px #2913372b;border:1px solid #e6dbe8}
+.reel-card img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;display:block}
+.reel-pill{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;letter-spacing:.9px;text-transform:uppercase;color:#321948;background:#f3e9c8;padding:4px 10px;border-radius:999px;margin-bottom:9px}
+.reel-meta{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding-top:10px}
+.reel-meta strong{font:600 17px/1.2 'Newsreader Variable',Georgia,serif;color:#241238}
+.reel-meta span{font-size:12px;color:#6b5579;white-space:nowrap}
+.reel-badge{position:absolute;right:4%;bottom:8%;display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border-radius:14px;background:#321948;color:#faf7f1;font-size:13px;font-weight:650;box-shadow:0 12px 26px #2412383a}

@@ -26,6 +26,12 @@ async function r2Url(op:'upload'|'download',path:string,ticket?:string):Promise<
   return typeof data?.url==='string'?data.url:null
  }catch{return null}
 }
+export async function purgeRoom(id:string,key:string){
+ if(!base||!apikey)return
+ try{
+  await fetch(base+'/functions/v1/r2-sign',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({op:'purge',id,key})})
+ }catch{}
+}
 export async function download(path:string,ticket:string){
  const signed=await r2Url('download',path,ticket)
  if(signed){

@@ -3,10 +3,11 @@ import {useEffect,useState,useRef} from 'react'
 import { zipSync } from 'fflate'
 import { faces } from './roomFaces'
 import {QRCodeSVG} from 'qrcode.react'
-import {ArrowUpRight,ArrowLeft,Camera,Check,Copy,Download,ImagePlus,Plus,Share2,ScanFace,RefreshCw} from 'lucide-react'
+import {ArrowUpRight,ArrowLeft,Camera,Check,Copy,Download,ImagePlus,Plus,Share2,ScanFace,RefreshCw,Trash2,QrCode,Sparkles} from 'lucide-react'
+import {AnimatePresence,motion} from 'motion/react'
 import {faCameraRetro} from '@fortawesome/free-solid-svg-icons'
 import icons from '@iconify-json/lucide/icons.json'
-import {root,rpc,token,download,upload,type Room,type Owned} from './roomApi'
+import {root,rpc,token,download,upload,purgeRoom,type Room,type Owned} from './roomApi'
 import RoomPoster from './RoomPoster'
 import '@fontsource-variable/dm-sans'
 import '@fontsource-variable/newsreader'
@@ -37,7 +38,34 @@ if(import.meta.env.PROD && 'serviceWorker' in navigator){
  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{})
  document.addEventListener('visibilitychange',update);window.addEventListener('online',update);setInterval(update,900000)
 }
-const events=['Wedding','Reception','Birthday','Engagement','Anniversary','Baby shower','Family gathering','Memorial','Festival','Graduation','Conference','Other']
+const events=['Conference','Wedding','Reception','Birthday','College Fest','Farewell','Corporate Gala','Engagement','Anniversary','Baby shower','Family gathering','Festival','Graduation','Memorial','Other']
+const reelSlides=[
+ {tag:'Conference',title:'Tech Summit 2026',stat:'142 photos · 9s match',img:'./assets/gallery-01.jpg'},
+ {tag:'College Fest',title:'Cultural Night',stat:'310 photos · 11s match',img:'./assets/gallery-02.jpg'},
+ {tag:'Birthday',title:'Milestone Bash',stat:'86 photos · 8s match',img:'./assets/gallery-06.jpg'},
+ {tag:'Wedding',title:'Stage & Candid',stat:'420 photos · 12s match',img:'./assets/gallery-02.jpg'},
+ {tag:'Reception',title:'Evening Gala',stat:'195 photos · 10s match',img:'./assets/gallery-06.jpg'},
+ {tag:'Farewell',title:'Class of 2026',stat:'164 photos · 9s match',img:'./assets/gallery-01.jpg'}
+]
+function EventReel({customTitle}:{customTitle:string}){
+ const [idx,setIdx]=useState(0)
+ useEffect(()=>{const t=window.setInterval(()=>setIdx(i=>(i+1)%reelSlides.length),3400);return ()=>window.clearInterval(t)},[])
+ const s=reelSlides[idx]
+ return <aside aria-hidden="true">
+  <div className="orbit"/>
+  <AnimatePresence mode="wait">
+   <motion.div key={s.tag} className="reel-card" initial={{opacity:0,y:16,rotate:-5}} animate={{opacity:1,y:0,rotate:-3}} exit={{opacity:0,y:-14,rotate:2}} transition={{duration:.42}}>
+    <span className="reel-pill"><Sparkles size={13}/>{s.tag}</span>
+    <img src={s.img} alt=""/>
+    <div className="reel-meta"><strong>{customTitle||s.title}</strong><span>{s.stat}</span></div>
+   </motion.div>
+  </AnimatePresence>
+  <motion.div className="reel-badge" animate={{y:[0,-6,0]}} transition={{repeat:Infinity,duration:3.2,ease:'easeInOut'}}>
+   <QrCode size={18}/><span>Scan QR → Selfie → ZIP</span>
+  </motion.div>
+  <svg className="spark" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" dangerouslySetInnerHTML={{__html:icons.icons.sparkles.body}}/>
+ </aside>
+}
 function Brand(){return <header><a className="brand" href="./"><img src="./icon.svg" alt="" width="42"/>SnapSphere</a><span>{mode==='host'?'Host studio':mode==='photo'?'Photographer':'Guest gallery'}</span></header>}
 function CopyLink({href,name}:{href:string;name:string}){
  const [state,set]=useState('')
@@ -51,6 +79,7 @@ function Host(){
  const [name,setName]=useState(''),[kind,choose]=useState(events[0]),[custom,setCustom]=useState('')
  const [busy,setBusy]=useState(false),[notice,tell]=useState('')
  const [poster,edit]=useState(false)
+ const [confirmDel,setConfirmDel]=useState(false)
  const save=(r:Owned)=>{
  const list=[r,...saved().filter(x=>x.id!==r.id)]
  show(r);setRooms(list);localStorage.setItem(vault,JSON.stringify(list))
@@ -59,8 +88,20 @@ function Host(){
  const action=(op:string,r:Owned)=>run(async()=>{
  const invite=op==='renew'?token():r.invite
  const data=await rpc(op,{id:r.id,key:r.key,invite})
+ setConfirmDel(false)
  save({...r,...data,invite})
  })
+ async function removeRoom(r:Owned){
+  if(r.active){tell('Pause the room first, then you can delete it.');return}
+  if(!confirmDel){setConfirmDel(true);return}
+  await run(async()=>{
+   await purgeRoom(r.id,r.key)
+   await rpc('delete',{id:r.id,key:r.key})
+   const next=saved().filter(x=>x.id!==r.id)
+   localStorage.setItem(vault,JSON.stringify(next))
+   setRooms(next);setConfirmDel(false);show(undefined);tell('Room deleted.')
+  })
+ }
  useEffect(()=>{
  if(own && queryKey && recovery.get('invite')){
   history.replaceState(null,'',location.pathname)
@@ -80,13 +121,12 @@ function Host(){
  })}}>
  <h1>One room.<br/><em>Every moment.</em></h1>
  <p>Create a private upload link for your photographer and a printable QR for guests.</p>
- <label>Names or room title<input required maxLength={70} placeholder="e.g. Name &amp; Name" value={name} onChange={e=>setName(e.target.value)}/></label>
+ <label>Event title or names<input required maxLength={70} placeholder="e.g. Event Title or Name &amp; Name" value={name} onChange={e=>setName(e.target.value)}/></label>
  <label>Occasion<select value={kind} onChange={e=>choose(e.target.value)}>{events.map(x=><option key={x}>{x}</option>)}</select></label>
  {kind==='Other'&&<label>Occasion name<input required maxLength={48} value={custom} onChange={e=>setCustom(e.target.value)}/></label>}
  <button className="solid primary" disabled={!name.trim()||busy||(kind==='Other'&&!custom.trim())}>{busy?'Creating…':'Create room'}<ArrowUpRight/></button>
  </form>
- <aside aria-hidden="true"><div className="orbit"/><figure><img src="./assets/gallery-02.jpg" alt=""/><figcaption>{name||'Name & Name'}</figcaption></figure><figure><img src="./assets/gallery-06.jpg" alt=""/><figcaption>together</figcaption></figure>
- <svg className="spark" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" dangerouslySetInnerHTML={{__html:icons.icons.sparkles.body}}/></aside>
+ <EventReel customTitle={name.trim()}/>
  </section>
  {rooms.length>0&&<section className="past"><h2>Your rooms</h2><p>Saved on this device. Keep this browser’s site data to retain host access.</p>{rooms.map(r=><button key={r.id} onClick={()=>action('host',r)}>{r.name} · {r.kind}<ArrowUpRight/></button>)}</section>}</>:
  <section className="studio">
@@ -103,7 +143,13 @@ function Host(){
  <button className="solid" onClick={()=>edit(true)}>Design & print banner <ArrowUpRight/></button>
  <CopyLink href={guestURL} name="Copy guest link"/></article>
  </div>}
- <div className="line"><button onClick={()=>action('toggle',room)} disabled={busy}>{room.active?'Pause room':'Reopen room'}</button><button onClick={()=>show(undefined)}><Plus/>New room</button></div>
+ <div className="line">
+  <button onClick={()=>action('toggle',room)} disabled={busy}>{room.active?'Pause room':'Reopen room'}</button>
+  <button onClick={()=>{setConfirmDel(false);show(undefined)}}><Plus/>New room</button>
+  {!confirmDel?
+   <button className="danger" onClick={()=>void removeRoom(room)} disabled={busy}><Trash2/>Delete room</button>:
+   <><button className="danger solid-danger" onClick={()=>void removeRoom(room)} disabled={busy}><Trash2/>Confirm delete</button><button onClick={()=>setConfirmDel(false)} disabled={busy}>Cancel</button></>}
+ </div>
  <details><summary>Open on another device</summary>
  <p>Save this private recovery link somewhere safe. Anyone with it can manage this room. Never send it to guests or your photographer.</p>
  <CopyLink name="Copy host recovery link" href={root+'#host='+room.id+'&key='+room.key+'&invite='+room.invite}/></details>

@@ -4,9 +4,9 @@
 
 [**Create a room**](https://virahitvin8.github.io/SnapSphere/) · [Downloads](https://github.com/virahitvin8/SnapSphere/releases/tag/v0.4.0-beta) · [Build status](https://github.com/virahitvin8/SnapSphere/actions)
 
-A host creates one room. The photographer gets a private upload link. Guests scan a separate QR and find pictures using a selfie. **Only the host might want to install the app.** Everyone can use the browser.
+Built for **every event** — conferences, college fests, weddings, receptions, birthdays, farewells, and family gatherings. A host creates one room, the photographer gets a private upload link, and guests scan a separate QR to find their photos with a selfie. **Only the host might want to install the app.** Everyone can use the browser.
 
-![Create a wedding room](docs/screens/rooms/01-create.png)
+![SnapSphere live walkthrough across events](docs/screens/snapsphere-demo.gif)
 
 ## 1. Create your room
 
@@ -57,7 +57,7 @@ Use the browser if a mobile wrapper cannot print or save a file. Hosted screens 
 
 The hosted beta uses GitHub Pages, Supabase PostgreSQL and a private Supabase Storage bucket. The guest selfie is processed on the device. A numerical face measurement is sent for comparison within the room. A match grants 15 minutes of access to the matching files. Face search can miss people or return a wrong match and does not prove identity. A group photo can include other people. Use only photos you have permission to process.
 
-The host can **Pause room** to block new access, including existing download tickets. Pausing does not delete stored originals, face measurements or already downloaded copies. Keep an independent backup. The beta shares storage and bandwidth quotas. It has no automatic Google Drive or R2 backup.
+The host can **Pause room** to block new access, including existing download tickets, and then **Delete room** once paused (active rooms require pausing first). Pausing does not delete stored originals, face measurements, or already downloaded copies; deleting a paused room removes its room records and R2 media. Keep an independent backup.
 
 ## Build and verify
 

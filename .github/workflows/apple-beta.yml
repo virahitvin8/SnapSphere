@@ -1,0 +1,50 @@
+name: Apple beta packages
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  apple:
+    if: github.ref == 'refs/heads/main' && github.repository == 'virahitvin8/SnapSphere'
+    runs-on: macos-15-intel
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: packaging
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/v0.4.0-beta
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci && node --test rooms.test.cjs
+      - name: Build universal desktop preview
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run desktop -- --mac dmg --universal
+      - name: Build iOS archive for developer signing
+        if: ${{ !cancelled() }}
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          mkdir -p dist
+          bash sign.sh iOS
+      - name: Publish completed files
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=v0.4.0-beta
+          for file in dist/*.dmg dist/*.ipa; do
+            [[ -s "$file" ]] || continue
+            case "$file" in
+              *.dmg) label=macOS.dmg; hdiutil verify "$file" ;;
+              *.ipa) label=iOS-unsigned.ipa; unzip -tq "$file" ;;
+            esac
+            asset="SnapSphere-$tag-$label"
+            cp "$file" "$asset"
+            shasum -a 256 "$asset" > "$asset.sha256"
+            gh release upload "$tag" "$asset" "$asset.sha256" --repo "$GITHUB_REPOSITORY"
+          done

@@ -26,7 +26,12 @@ from app.services.cv_pipeline import (
 
 WORKSPACE_DIR = BACKEND_DIR.parent.parent
 MODELS_DIR = BACKEND_DIR / "models_cv"
-ASSETS_DIR = WORKSPACE_DIR / "SnapSphere_Prototype" / "assets"
+_LOCAL_PUBLIC_ASSETS = BACKEND_DIR.parent / "frontend" / "public" / "assets"
+ASSETS_DIR = (
+    _LOCAL_PUBLIC_ASSETS
+    if (_LOCAL_PUBLIC_ASSETS / "gallery-01.jpg").is_file()
+    else (WORKSPACE_DIR / "SnapSphere_Prototype" / "assets")
+)
 GALLERY_PATHS = [ASSETS_DIR / f"gallery-0{idx}.jpg" for idx in range(1, 7)]
 
 
@@ -174,10 +179,19 @@ def test_selfie_admission_zero_faces_raises_no_face_detected(pipeline: SnapSpher
         pipeline.extract_selfie_query_embedding(encoded.tobytes())
     assert exc_info.value.code == "NO_FACE_DETECTED"
 
-    # Real non-face QR asset must also raise NO_FACE_DETECTED.
-    qr_bytes = (ASSETS_DIR / "qr-demo.png").read_bytes()
+    # Real non-face QR image must also raise NO_FACE_DETECTED.
+    qr_path = ASSETS_DIR / "qr-demo.png"
+    if qr_path.is_file():
+        non_face_bytes = qr_path.read_bytes()
+    else:
+        import io
+        import qrcode
+
+        buf = io.BytesIO()
+        qrcode.make("https://snapsphere.local/e/demo").save(buf, format="PNG")
+        non_face_bytes = buf.getvalue()
     with pytest.raises(FaceAdmissionError) as exc_qr:
-        pipeline.extract_selfie_query_embedding(qr_bytes)
+        pipeline.extract_selfie_query_embedding(non_face_bytes)
     assert exc_qr.value.code == "NO_FACE_DETECTED"
 
 

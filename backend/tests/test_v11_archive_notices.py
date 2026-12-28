@@ -27,7 +27,12 @@ from app.services.cv_pipeline import SnapSphereCVPipeline
 from app.services.worker_service import reset_cv_pipeline
 
 WORKSPACE_DIR = BACKEND_DIR.parent.parent
-ASSETS_DIR = WORKSPACE_DIR / "SnapSphere_Prototype" / "assets"
+_LOCAL_PUBLIC_ASSETS = BACKEND_DIR.parent / "frontend" / "public" / "assets"
+ASSETS_DIR = (
+    _LOCAL_PUBLIC_ASSETS
+    if (_LOCAL_PUBLIC_ASSETS / "gallery-01.jpg").is_file()
+    else (WORKSPACE_DIR / "SnapSphere_Prototype" / "assets")
+)
 MODELS_DIR = BACKEND_DIR / "models_cv"
 
 

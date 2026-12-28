@@ -44,10 +44,10 @@ jobs:
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -59,12 +59,12 @@ jobs:
       - if: matrix.name == 'Linux'
         run: npm run desktop
       - if: matrix.name == 'Android-APK'
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
       - if: matrix.name == 'Android-APK'
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.11.1'
       - if: matrix.name == 'Android-APK'
@@ -119,7 +119,7 @@ jobs:
           asset="SnapSphere-$tag-$LABEL.${files[0]##*.}"
           cp "${files[0]}" "$asset"
           echo "asset=$asset" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: SnapSphere-${{ steps.Android.outputs.label == 'Android-unsigned' && 'Android-unsigned' || matrix.name }}
           path: packaging/${{ steps.stage.outputs.asset }}
@@ -144,7 +144,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: android-beta-040
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: SnapSphere-Android-unsigned
       - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"'
@@ -174,7 +174,7 @@ jobs:
           digest=$(sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p' <<< "$certs")
           test "${digest^^}" = 8EB631A0B6C68ED52E15119DF59FCF99AE69A2927C3F50CEA1EF840291B77A5C
           sha256sum "$asset" > "$asset.sha256"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: SnapSphere-Android-APK
           path: SnapSphere-v0.4.0-beta-Android-signed.apk*

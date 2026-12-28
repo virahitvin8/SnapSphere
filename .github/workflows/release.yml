@@ -12,13 +12,13 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
@@ -48,7 +48,7 @@ jobs:
           (cd frontend/dist-rooms && zip -qr "../../output/SnapSphere-$GITHUB_REF_NAME-Web.zip" .)
           zip -qr "output/SnapSphere-$GITHUB_REF_NAME-Guide.zip" README.md docs/screens/rooms frontend/public/brand packaging/assets
           (cd frontend/public && zip -qr "../../output/SnapSphere-$GITHUB_REF_NAME-Brand.zip" brand icon*)
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: SnapSphere-Web
           path: output/*
@@ -59,7 +59,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: output
           merge-multiple: true
@@ -76,5 +76,6 @@ jobs:
     permissions:
       contents: write
     uses: ./.github/workflows/packages.yml
+    secrets: inherit
     with:
       attach: true

@@ -13,10 +13,10 @@ jobs:
       matrix:
         include:
           - { os: windows-latest, name: Windows, file: 'dist/*.exe' }
-          - { os: macos-latest, name: macOS, file: 'dist/*.dmg' }
+          - { os: macos-15, name: macOS, file: 'dist/*.dmg' }
           - { os: ubuntu-latest, name: Linux, file: 'dist/*.AppImage' }
           - { os: ubuntu-latest, name: Android-APK, file: 'build/outputs/apk/debug/*.apk' }
-          - { os: macos-latest, name: iOS, file: 'dist/SnapSphere-unsigned.ipa' }
+          - { os: macos-15, name: iOS, file: 'dist/SnapSphere-unsigned.ipa' }
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -40,14 +40,12 @@ jobs:
           distribution: temurin
           java-version: '17'
       - if: matrix.name == 'Android-APK'
-        uses: android-actions/setup-android@v3
-      - if: matrix.name == 'Android-APK'
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
       - if: matrix.name == 'Android-APK'
         run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
           gradle assembleDebug
       - if: matrix.name == 'iOS'
         run: |

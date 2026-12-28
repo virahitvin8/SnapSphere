@@ -214,7 +214,7 @@ export function OverviewPage() {
       <div className="space-y-8">
         <PageHeader
           title="SnapSphere Studio"
-          description="Live event photo delivery and lifelong event archives. Create an event, import historic USB folders, and let every guest find their own memories."
+          description="Create an event, invite a photographer or bring back photos from a USB drive."
           actions={
             <>
               <Button variant="secondary" onClick={() => openAuthModal('signin')}>
@@ -236,11 +236,10 @@ export function OverviewPage() {
           <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
             <div className="max-w-2xl">
               <h2 className="font-serif-studio text-[26px] sm:text-[32px] font-medium leading-[1.2] text-[#F8F5EF]">
-                The software stays quiet. The memories stay at the centre.
+                One event QR. A personal gallery for each guest.
               </h2>
               <p className="mt-3 text-[15px] leading-[1.6] text-[#D7CCE3]">
-                Scan a clean HTTPS QR code, submit an ephemeral selfie with explicit consent, and
-                download full-resolution originals from today&apos;s celebration or archived family events.
+                Guests scan the event QR, take a selfie and choose the photos they want to keep.
               </p>
             </div>
             <div className="flex shrink-0 flex-wrap gap-3">
@@ -310,7 +309,7 @@ export function OverviewPage() {
       <PageHeader
         breadcrumbs={[{ label: 'Workspace' }, { label: 'Overview' }]}
         title={`${getGreeting()}, ${firstName}.`}
-        description="Manage live celebrations and lifelong pen-drive memory archives from one studio."
+        description="Manage live events and photo archives."
         actions={
           <>
             <Button
@@ -350,8 +349,7 @@ export function OverviewPage() {
               Let every guest find their moment.
             </h2>
             <p className="mt-1.5 text-[14px] leading-[1.55] text-[#D7CCE3]">
-              Launch a live event QR today or bring back historic event folders from a connected USB
-              pen drive. Published archive QRs stay active regardless of event date.
+              Create a QR code for a new event or import photos from a USB drive.
             </p>
           </div>
           {role !== 'photographer' && (

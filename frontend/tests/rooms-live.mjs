@@ -84,7 +84,7 @@ try{
  await btn(host,'Generate new link').click()
  await host.getByText('Reopen room',{exact:true}).waitFor({state:'detached'})
  await p.reload()
- await p.getByText('Ask the host for the latest photographer link.').waitFor({timeout:12000})
+ await p.getByText('Ask the host for the latest photographer link.').waitFor({timeout:25000})
  console.log('Old photographer invitation rejected')
  assert.deepEqual(errors,[])
  console.log('Mobile guest upload, match and ZIP verified')

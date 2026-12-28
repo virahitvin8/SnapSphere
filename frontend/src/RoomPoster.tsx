@@ -123,6 +123,25 @@ function drawFloralCorner(
   c.restore()
 }
 
+function occasionSlug(occasion: string): string {
+  const k = occasion.toLowerCase()
+  if (/conference|summit|seminar|workshop|tech/.test(k)) return 'conference'
+  if (/wedding|marriage|nikah|shaadi|vivah/.test(k)) return 'wedding'
+  if (/reception|banquet/.test(k)) return 'reception'
+  if (/birthday|bday/.test(k)) return 'birthday'
+  if (/college|fest|cultural|concert/.test(k)) return 'college-fest'
+  if (/farewell|sendoff|alumni/.test(k)) return 'farewell'
+  if (/corporate|gala|award/.test(k)) return 'corporate-gala'
+  if (/engagement|ring|roka/.test(k)) return 'engagement'
+  if (/anniversary|jubilee/.test(k)) return 'anniversary'
+  if (/baby|shower|cradle/.test(k)) return 'baby-shower'
+  if (/family|gathering|reunion/.test(k)) return 'family-gathering'
+  if (/festival|diwali|holi|eid|pongal|navratri/.test(k)) return 'festival'
+  if (/graduation|convocation/.test(k)) return 'graduation'
+  if (/memorial|remembrance|tribute/.test(k)) return 'memorial'
+  return 'other'
+}
+
 function drawOccasionArt(c: CanvasRenderingContext2D, occasion: string, y: number, accent: string, ink: string) {
   const key = occasion.toLowerCase()
   c.save()
@@ -198,6 +217,7 @@ function Studio({ name, kind, url }: Props) {
   const [logoImg, setLogoImg] = useState<HTMLImageElement | null>(null)
   const [logoPos, setLogoPos] = useState<{ x: number; y: number }>({ x: 800, y: 1850 })
   const [logoSize, setLogoSize] = useState<number>(220)
+  const [occasionImg, setOccasionImg] = useState<HTMLImageElement | null>(null)
 
   const canvas = useRef<HTMLCanvasElement>(null)
   const qr = useRef<HTMLCanvasElement>(null)
@@ -205,6 +225,16 @@ function Studio({ name, kind, url }: Props) {
   const drag = useRef<{ target: 'qr' | 'header' | 'art' | 'footer' | 'logo'; id: number; dx: number; dy: number } | null>(null)
   const heading = title ?? name
   const occasion = label ?? kind
+  const slug = occasionSlug(occasion)
+
+  useEffect(() => {
+    let active = true
+    const img = new Image()
+    img.onload = () => { if (active) setOccasionImg(img) }
+    img.onerror = () => { if (active) setOccasionImg(null) }
+    img.src = `./assets/reel/${slug}.jpg`
+    return () => { active = false }
+  }, [slug])
 
   function loadImageFile(file: File | undefined, setTarget: (img: HTMLImageElement | null) => void) {
     if (!file) return
@@ -295,7 +325,24 @@ function Studio({ name, kind, url }: Props) {
       line('Waiting for a public event link', pos.y, 54, 'Georgia, serif')
     }
 
-    if (showArt) drawOccasionArt(c, occasion, artY, accent, ink)
+    if (showArt) {
+      if (occasionImg) {
+        const r = 108
+        c.save()
+        c.beginPath()
+        c.arc(800, artY, r + 10, 0, Math.PI * 2)
+        c.strokeStyle = accent
+        c.lineWidth = 5
+        c.stroke()
+        c.beginPath()
+        c.arc(800, artY, r, 0, Math.PI * 2)
+        c.clip()
+        c.drawImage(occasionImg, 800 - r, artY - r, r * 2, r * 2)
+        c.restore()
+      } else {
+        drawOccasionArt(c, occasion, artY, accent, ink)
+      }
+    }
     if (logoImg) {
       const ratio = logoImg.width / Math.max(1, logoImg.height)
       const lw = ratio >= 1 ? logoSize : logoSize * ratio
@@ -305,7 +352,7 @@ function Studio({ name, kind, url }: Props) {
     ornament(footerY - 120)
     line(caption, footerY, 88, 'Georgia, serif')
     line(note || 'S N A P S P H E R E', footerY + 145, note ? 48 : 34, 'Arial, sans-serif')
-  }, [heading, occasion, caption, theme, borderStyle, pos, headerY, artY, footerY, size, link, note, script, showLabel, showArt, custom, bgImg, borderImg, logoImg, logoPos, logoSize])
+  }, [heading, occasion, caption, theme, borderStyle, pos, headerY, artY, footerY, size, link, note, script, showLabel, showArt, custom, bgImg, borderImg, logoImg, logoPos, logoSize, occasionImg])
 
   function resize(delta: number) {
     const next = clamp(size + delta, 480, 1120)
@@ -350,6 +397,11 @@ function Studio({ name, kind, url }: Props) {
       .ss-controls{flex:1 1 300px;min-width:0;display:grid;gap:14px}
       .ss-controls label,.ss-controls legend{font-weight:600;font-size:14px}
       .ss-controls input{display:block;width:100%;margin-top:5px;background:white;border:1px solid #c9bbd8;border-radius:10px;padding:10px;font-size:16px;font-weight:400;color:#241238}
+      .ss-controls input[type=file]{display:none}
+      .ss-upload-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:11px 16px;border-radius:10px;min-height:46px;background:#321948;color:#fff;cursor:pointer;font-weight:600;flex:1 1 140px}
+      .ss-upload-btn:hover{background:#513078}
+      .ss-art-halo{position:absolute;left:50%;transform:translate(-50%,-50%);width:15%;aspect-ratio:1;border-radius:999px;border:2px solid #c8a45d99;pointer-events:none;animation:ss-pulse 2.8s ease-in-out infinite}
+      @keyframes ss-pulse{0%,100%{transform:translate(-50%,-50%) scale(1);opacity:.75}50%{transform:translate(-50%,-50%) scale(1.08);opacity:.2}}
       .ss-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
       .ss-row button{flex:auto}
       .ss-row svg{width:18px;height:18px}
@@ -406,9 +458,10 @@ function Studio({ name, kind, url }: Props) {
           }}
           onClick={e => { if (e.detail === 0) setPos(defaultLayout.qrPos) }} />}
 
-        {/* Draggable Occasion Emblem */}
-        {showArt && <button type="button" aria-label="Drag occasion emblem vertically"
-          style={{ left: '35%', top: ((artY - 70) / 24) + '%', width: '30%', height: '6%' }}
+        {/* Animated Occasion Image Halo + Draggable Handle */}
+        {showArt && <div className="ss-art-halo" style={{ top: (artY / 24) + '%' }} aria-hidden="true" />}
+        {showArt && <button type="button" aria-label="Drag occasion image vertically"
+          style={{ left: '38%', top: ((artY - 115) / 24) + '%', width: '24%', height: '10%' }}
           onPointerDown={e => {
             if (!e.isPrimary || e.button !== 0) return
             const r = e.currentTarget.parentElement!.getBoundingClientRect()
@@ -466,24 +519,24 @@ function Studio({ name, kind, url }: Props) {
       <label>Names or event title<input maxLength={70} value={heading} onChange={e => setTitle(e.target.value)} /></label>
       <label>Occasion<input maxLength={48} value={occasion} onChange={e => setLabel(e.target.value)} /></label>
       <label>Scan message<input maxLength={60} value={caption} onChange={e => setCaption(e.target.value)} /></label>
-      <details><summary>Personalize text, emblem &amp; background</summary>
+      <details><summary>Personalize text, image &amp; background</summary>
         <div className="ss-row">
           <button type="button" onClick={() => setShowLabel(!showLabel)}>{showLabel ? '− Hide occasion' : '+ Show occasion'}</button>
-          <button type="button" onClick={() => setShowArt(!showArt)}>{showArt ? '− Hide occasion art' : '+ Show occasion art'}</button>
+          <button type="button" onClick={() => setShowArt(!showArt)}>{showArt ? '− Hide occasion image' : '+ Show occasion image'}</button>
           <button type="button" onClick={() => setScript(!script)}>{script ? 'Classic lettering' : 'Handwriting'}</button>
         </div>
         <label>Venue, date or note<input maxLength={58} value={note} onChange={e => setNote(e.target.value)} /></label>
         <label>Custom background<input type="color" style={{ height: 48 }} value={custom || themes[theme][1]} onChange={e => setCustom(e.target.value)} /></label>
       </details>
       <details><summary>Upload custom background, border PNG &amp; logo</summary>
-        <div className="ss-row">
-          <label className="solid" style={{ cursor: 'pointer', flex: 1, textAlign: 'center' }}><ImagePlus /> Background<input hidden type="file" accept="image/*" onChange={e => { loadImageFile(e.target.files?.[0], setBgImg); e.target.value = '' }} /></label>
+        <div className="ss-row" style={{ marginTop: 10 }}>
+          <label className="ss-upload-btn"><ImagePlus /> Upload background<input type="file" accept="image/*" onChange={e => { loadImageFile(e.target.files?.[0], setBgImg); e.target.value = '' }} /></label>
           {bgImg && <button type="button" aria-label="Clear background" onClick={() => setBgImg(null)}><X /></button>}
-          <label className="solid" style={{ cursor: 'pointer', flex: 1, textAlign: 'center' }}><ImagePlus /> Border PNG<input hidden type="file" accept="image/png,image/webp" onChange={e => { loadImageFile(e.target.files?.[0], setBorderImg); e.target.value = '' }} /></label>
+          <label className="ss-upload-btn"><ImagePlus /> Upload border PNG<input type="file" accept="image/png,image/webp" onChange={e => { loadImageFile(e.target.files?.[0], setBorderImg); e.target.value = '' }} /></label>
           {borderImg && <button type="button" aria-label="Clear border" onClick={() => setBorderImg(null)}><X /></button>}
         </div>
-        <div className="ss-row">
-          <label className="solid" style={{ cursor: 'pointer', flex: 1, textAlign: 'center' }}><ImagePlus /> Logo / Sticker<input hidden type="file" accept="image/*" onChange={e => { loadImageFile(e.target.files?.[0], setLogoImg); e.target.value = '' }} /></label>
+        <div className="ss-row" style={{ marginTop: 10 }}>
+          <label className="ss-upload-btn"><ImagePlus /> Upload logo / sticker<input type="file" accept="image/*" onChange={e => { loadImageFile(e.target.files?.[0], setLogoImg); e.target.value = '' }} /></label>
           {logoImg && <>
             <button type="button" aria-label="Shrink logo" onClick={() => setLogoSize(s => clamp(s - 30, 100, 560))}><Minus /></button>
             <button type="button" aria-label="Enlarge logo" onClick={() => setLogoSize(s => clamp(s + 30, 100, 560))}><Plus /></button>

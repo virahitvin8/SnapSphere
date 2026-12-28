@@ -3,7 +3,7 @@ import {useEffect,useState,useRef} from 'react'
 import { zipSync } from 'fflate'
 import { faces } from './roomFaces'
 import {QRCodeSVG} from 'qrcode.react'
-import {ArrowUpRight,ArrowLeft,Camera,Check,Copy,Download,ImagePlus,Plus,Share2,ScanFace,RefreshCw,Trash2,QrCode,Sparkles} from 'lucide-react'
+import {ArrowUpRight,ArrowLeft,Camera,Check,Copy,Download,ImagePlus,Plus,Share2,ScanFace,RefreshCw,Trash2,Sparkles} from 'lucide-react'
 import {AnimatePresence,motion} from 'motion/react'
 import {faCameraRetro} from '@fortawesome/free-solid-svg-icons'
 import icons from '@iconify-json/lucide/icons.json'
@@ -40,12 +40,21 @@ if(import.meta.env.PROD && 'serviceWorker' in navigator){
 }
 const events=['Conference','Wedding','Reception','Birthday','College Fest','Farewell','Corporate Gala','Engagement','Anniversary','Baby shower','Family gathering','Festival','Graduation','Memorial','Other']
 const reelSlides=[
- {tag:'Conference',title:'Tech Summit 2026',stat:'142 photos · 9s match',img:'./assets/gallery-01.jpg'},
- {tag:'College Fest',title:'Cultural Night',stat:'310 photos · 11s match',img:'./assets/gallery-02.jpg'},
- {tag:'Birthday',title:'Milestone Bash',stat:'86 photos · 8s match',img:'./assets/gallery-06.jpg'},
- {tag:'Wedding',title:'Stage & Candid',stat:'420 photos · 12s match',img:'./assets/gallery-02.jpg'},
- {tag:'Reception',title:'Evening Gala',stat:'195 photos · 10s match',img:'./assets/gallery-06.jpg'},
- {tag:'Farewell',title:'Class of 2026',stat:'164 photos · 9s match',img:'./assets/gallery-01.jpg'}
+ {tag:'Conference',title:'Tech Summit 2026',stat:'142 photos · 9s match',img:'./assets/reel/conference.jpg'},
+ {tag:'Wedding',title:'Stage & Candid',stat:'420 photos · 12s match',img:'./assets/reel/wedding.jpg'},
+ {tag:'Reception',title:'Evening Gala',stat:'195 photos · 10s match',img:'./assets/reel/reception.jpg'},
+ {tag:'Birthday',title:'Milestone Bash',stat:'86 photos · 8s match',img:'./assets/reel/birthday.jpg'},
+ {tag:'College Fest',title:'Cultural Night',stat:'310 photos · 11s match',img:'./assets/reel/college-fest.jpg'},
+ {tag:'Farewell',title:'Class of 2026',stat:'164 photos · 9s match',img:'./assets/reel/farewell.jpg'},
+ {tag:'Corporate Gala',title:'Annual Awards',stat:'240 photos · 10s match',img:'./assets/reel/corporate-gala.jpg'},
+ {tag:'Engagement',title:'Ring Ceremony',stat:'180 photos · 9s match',img:'./assets/reel/engagement.jpg'},
+ {tag:'Anniversary',title:'Silver Jubilee',stat:'135 photos · 8s match',img:'./assets/reel/anniversary.jpg'},
+ {tag:'Baby shower',title:'Welcome Little One',stat:'94 photos · 8s match',img:'./assets/reel/baby-shower.jpg'},
+ {tag:'Family gathering',title:'Weekend Reunion',stat:'158 photos · 9s match',img:'./assets/reel/family-gathering.jpg'},
+ {tag:'Festival',title:'Lights & Celebration',stat:'275 photos · 11s match',img:'./assets/reel/festival.jpg'},
+ {tag:'Graduation',title:'Convocation Day',stat:'210 photos · 10s match',img:'./assets/reel/graduation.jpg'},
+ {tag:'Memorial',title:'Tribute & Memories',stat:'72 photos · 7s match',img:'./assets/reel/memorial.jpg'},
+ {tag:'Other',title:'Custom Event Room',stat:'120 photos · 8s match',img:'./assets/reel/other.jpg'}
 ]
 function EventReel({customTitle}:{customTitle:string}){
  const [idx,setIdx]=useState(0)
@@ -60,9 +69,6 @@ function EventReel({customTitle}:{customTitle:string}){
     <div className="reel-meta"><strong>{customTitle||s.title}</strong><span>{s.stat}</span></div>
    </motion.div>
   </AnimatePresence>
-  <motion.div className="reel-badge" animate={{y:[0,-6,0]}} transition={{repeat:Infinity,duration:3.2,ease:'easeInOut'}}>
-   <QrCode size={18}/><span>Scan QR → Selfie → ZIP</span>
-  </motion.div>
   <svg className="spark" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" dangerouslySetInnerHTML={{__html:icons.icons.sparkles.body}}/>
  </aside>
 }

@@ -30,7 +30,8 @@ jobs:
           cd frontend && npm ci && npx tsc --noEmit && npm run build
       - name: Package source & checksums
         run: |
-          tar --exclude='.git' --exclude='node_modules' --exclude='.venv' --exclude='backend/data' --exclude='backend/storage' -czf snapsphere-${{ github.ref_name }}.tar.gz .
+          tar --exclude='.git' --exclude='node_modules' --exclude='.venv' --exclude='backend/data' --exclude='backend/storage' --exclude='snapsphere-*.tar.gz' -czf /tmp/snapsphere-${{ github.ref_name }}.tar.gz .
+          mv /tmp/snapsphere-${{ github.ref_name }}.tar.gz .
           sha256sum snapsphere-${{ github.ref_name }}.tar.gz > snapsphere-${{ github.ref_name }}.sha256
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2

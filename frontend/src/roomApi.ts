@@ -90,8 +90,8 @@ export async function upload(file:File,id:string,key:string){
  const asset=await rpc<{duplicate?:boolean;uploaded:boolean;path:string}>('begin',{id,key,hash,ext:prepared.ext})
  if(asset.duplicate)return 'Already uploaded'
  const vectors=isVideo?await videoFaces(file):await faces(prepared.blob)
+ let stored=false
  if(!asset.uploaded){
-  let stored=false
   const signed=await r2Url('upload',asset.path)
   if(signed){
    try{
@@ -105,6 +105,6 @@ export async function upload(file:File,id:string,key:string){
    if(!res.ok)throw Error('Could not upload. Check room access and storage capacity.')
   }
  }
- await rpc('finish',{id,key,path:asset.path,vectors})
+ await rpc('finish',{id,key,path:asset.path,vectors,storage:stored?'r2':'supabase'})
  return vectors.length?'Ready':'Ready (no face indexed)'
 }

@@ -12,9 +12,11 @@ const themes = [
   ['Wisteria', '#EFEAF6', '#241238', '#8A6BAE'],
   ['Rose', '#FAF0F2', '#4C3440', '#B58D99'],
   ['Haldi', '#FBF4DE', '#4B320E', '#D49B2A'],
+  ['Mist Floral', '#F3F5FA', '#1F2440', '#6E7BA6'],
 ] as const
 
 const borders = [
+  ['mist', 'Watercolor Mist', '#7C89B0', '#D8A8B4', '#5F7189'],
   ['wisteria', 'Wisteria Blooms', '#8A6BAE', '#D7A7B8', '#5E7C64'],
   ['rose', 'Champagne Rose', '#C88D9B', '#E8C5CC', '#6E856B'],
   ['marigold', 'Marigold', '#D49B2A', '#F2C14E', '#4F7748'],
@@ -123,38 +125,33 @@ function drawFloralCorner(
   c.restore()
 }
 
-function occasionSlug(occasion: string): string {
-  const k = occasion.toLowerCase()
-  if (/conference|summit|seminar|workshop|tech/.test(k)) return 'conference'
-  if (/wedding|marriage|nikah|shaadi|vivah/.test(k)) return 'wedding'
-  if (/reception|banquet/.test(k)) return 'reception'
-  if (/birthday|bday/.test(k)) return 'birthday'
-  if (/college|fest|cultural|concert/.test(k)) return 'college-fest'
-  if (/farewell|sendoff|alumni/.test(k)) return 'farewell'
-  if (/corporate|gala|award/.test(k)) return 'corporate-gala'
-  if (/engagement|ring|roka/.test(k)) return 'engagement'
-  if (/anniversary|jubilee/.test(k)) return 'anniversary'
-  if (/baby|shower|cradle/.test(k)) return 'baby-shower'
-  if (/family|gathering|reunion/.test(k)) return 'family-gathering'
-  if (/festival|diwali|holi|eid|pongal|navratri/.test(k)) return 'festival'
-  if (/graduation|convocation/.test(k)) return 'graduation'
-  if (/memorial|remembrance|tribute/.test(k)) return 'memorial'
-  return 'other'
-}
-
-function drawOccasionArt(c: CanvasRenderingContext2D, occasion: string, y: number, accent: string, ink: string) {
+function drawOccasionArt(c: CanvasRenderingContext2D, occasion: string, y: number, accent: string, _ink: string) {
   const key = occasion.toLowerCase()
   c.save()
   c.translate(800, y)
   c.strokeStyle = accent
   c.fillStyle = accent
   c.lineWidth = 6
-  if (/wedding|marriage|engagement|sangeet|reception/.test(key)) {
-    // Interlocking rings + heart sparkle
-    c.beginPath(); c.arc(-28, 0, 38, 0, Math.PI * 2); c.stroke()
-    c.beginPath(); c.arc(28, 0, 38, 0, Math.PI * 2); c.stroke()
-    c.fillStyle = ink
-    c.beginPath(); c.arc(0, -48, 7, 0, Math.PI * 2); c.fill()
+  if (/wedding|marriage|engagement|sangeet|reception|anniversary/.test(key)) {
+    // Watercolor couple silhouette illustration (inspired by classic wedding welcome standee)
+    c.fillStyle = accent + '26'
+    c.beginPath(); c.ellipse(0, 12, 130, 118, 0, 0, Math.PI * 2); c.fill()
+    // Bride silhouette (left)
+    c.fillStyle = '#E8E3EE'
+    c.beginPath(); c.moveTo(-46, -18); c.quadraticCurveTo(-82, 42, -96, 114); c.lineTo(-10, 114); c.quadraticCurveTo(-22, 40, -34, -18); c.closePath(); c.fill()
+    c.strokeStyle = accent; c.lineWidth = 3; c.stroke()
+    c.fillStyle = '#7A4F48'
+    c.beginPath(); c.arc(-44, -46, 20, 0, Math.PI * 2); c.fill()
+    // Groom silhouette (right)
+    c.fillStyle = '#7A86A6'
+    c.beginPath(); c.roundRect(14, -22, 48, 136, 16); c.fill()
+    c.fillStyle = '#3B2F37'
+    c.beginPath(); c.arc(36, -50, 21, 0, Math.PI * 2); c.fill()
+    // Floral bouquet between couple
+    c.fillStyle = '#D89AA8'
+    c.beginPath(); c.arc(-2, 16, 14, 0, Math.PI * 2); c.fill()
+    c.fillStyle = '#8FA68B'
+    c.beginPath(); c.ellipse(-10, 24, 12, 6, -0.4, 0, Math.PI * 2); c.fill()
   } else if (/haldi|mehendi|festival/.test(key)) {
     // Lotus / marigold blossom
     for (let i = 0; i < 8; i++) {
@@ -225,16 +222,6 @@ function Studio({ name, kind, url }: Props) {
   const drag = useRef<{ target: 'qr' | 'header' | 'art' | 'footer' | 'logo'; id: number; dx: number; dy: number } | null>(null)
   const heading = title ?? name
   const occasion = label ?? kind
-  const slug = occasionSlug(occasion)
-
-  useEffect(() => {
-    let active = true
-    const img = new Image()
-    img.onload = () => { if (active) setOccasionImg(img) }
-    img.onerror = () => { if (active) setOccasionImg(null) }
-    img.src = `./assets/reel/${slug}.jpg`
-    return () => { active = false }
-  }, [slug])
 
   function loadImageFile(file: File | undefined, setTarget: (img: HTMLImageElement | null) => void) {
     if (!file) return
@@ -281,12 +268,30 @@ function Studio({ name, kind, url }: Props) {
 
     const [bKey, , p1, p2, leaf] = borders[clamp(borderStyle, 0, borders.length - 1)]
     if (borderImg) {
+      // Clip custom border PNG strictly to the outer border band so it never covers the inside background
+      c.save()
+      c.beginPath()
+      c.rect(0, 0, 1600, 2400)
+      c.rect(200, 200, 1200, 2000)
+      c.clip('evenodd')
       c.drawImage(borderImg, 0, 0, 1600, 2400)
+      c.restore()
     } else if (bKey !== 'none') {
+      if (bKey === 'mist') {
+        for (const [wx, wy] of [[120, 1180], [1480, 1180], [140, 1980], [1460, 1980]]) {
+          const wg = c.createRadialGradient(wx, wy, 20, wx, wy, 320)
+          wg.addColorStop(0, p1 + '44')
+          wg.addColorStop(1, p1 + '00')
+          c.fillStyle = wg
+          c.beginPath()
+          c.arc(wx, wy, 320, 0, Math.PI * 2)
+          c.fill()
+        }
+      }
       drawFloralCorner(c, 58, 58, 1, 1, p1, p2, leaf)
       drawFloralCorner(c, 1542, 58, -1, 1, p1, p2, leaf)
-      drawFloralCorner(c, 58, 2342, 1, -1, p1, p2, leaf)
-      drawFloralCorner(c, 1542, 2342, -1, -1, p1, p2, leaf)
+      drawFloralCorner(c, 58, 2342, 1.35, -1.35, p1, p2, leaf)
+      drawFloralCorner(c, 1542, 2342, -1.35, -1.35, p1, p2, leaf)
     }
 
     c.textAlign = 'center'
@@ -542,6 +547,10 @@ function Studio({ name, kind, url }: Props) {
             <button type="button" aria-label="Enlarge logo" onClick={() => setLogoSize(s => clamp(s + 30, 100, 560))}><Plus /></button>
             <button type="button" aria-label="Clear logo" onClick={() => setLogoImg(null)}><X /></button>
           </>}
+        </div>
+        <div className="ss-row" style={{ marginTop: 10 }}>
+          <label className="ss-upload-btn"><ImagePlus /> Upload occasion art<input type="file" accept="image/*" onChange={e => { loadImageFile(e.target.files?.[0], setOccasionImg); e.target.value = '' }} /></label>
+          {occasionImg && <button type="button" aria-label="Clear occasion image" onClick={() => setOccasionImg(null)}><X /></button>}
         </div>
       </details>
       <fieldset>

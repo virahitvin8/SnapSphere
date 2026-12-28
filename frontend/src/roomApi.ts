@@ -17,7 +17,23 @@ export async function rpc<T=Room>(op:string,data:Record<string,unknown>):Promise
 }
 const folder=base+'/storage/v1/object/'
 const bucket='snap-rooms-v4/'
+async function r2Url(op:'upload'|'download',path:string,ticket?:string):Promise<string|null>{
+ if(!base||!apikey)return null
+ try{
+  const r=await fetch(base+'/functions/v1/r2-sign',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({op,path,ticket})})
+  if(!r.ok)return null
+  const data=await r.json()
+  return typeof data?.url==='string'?data.url:null
+ }catch{return null}
+}
 export async function download(path:string,ticket:string){
+ const signed=await r2Url('download',path,ticket)
+ if(signed){
+  try{
+   const r2=await fetch(signed,{cache:'no-store'})
+   if(r2.ok)return r2.blob()
+  }catch{}
+ }
  const r=await fetch(folder+'authenticated/'+bucket+path+'?v='+crypto.randomUUID(),{headers:{...headers,'x-snap-ticket':ticket},cache:'no-store'})
  if(!r.ok)throw Error('Access expired. Please take a new selfie.')
  return r.blob()
@@ -69,16 +85,25 @@ export async function upload(file:File,id:string,key:string){
  const isVideo=file.type==='video/mp4'
  const isPhoto=file.type==='image/jpeg'||file.type==='image/png'
  if(!isVideo&&!isPhoto)throw Error('Choose a JPG, PNG or MP4 file.')
- if(isVideo&&file.size>52428800)throw Error('MP4 videos up to 50 MB each are supported in the free tier.')
  const prepared=isVideo?{blob:file,type:'video/mp4' as const,ext:'mp4' as const}:await optimizePhoto(file)
- if(prepared.blob.size>52428800)throw Error('File exceeds the 50 MB storage limit.')
  const hash=hex(new Uint8Array(await crypto.subtle.digest('SHA-256',await prepared.blob.arrayBuffer())))
  const asset=await rpc<{duplicate?:boolean;uploaded:boolean;path:string}>('begin',{id,key,hash,ext:prepared.ext})
  if(asset.duplicate)return 'Already uploaded'
  const vectors=isVideo?await videoFaces(file):await faces(prepared.blob)
  if(!asset.uploaded){
- const res=await fetch(folder+bucket+asset.path,{method:'POST',headers:{...headers,'Content-Type':prepared.type,'cache-control':'no-store'},body:prepared.blob})
- if(!res.ok)throw Error('Could not upload. Check room access and storage capacity.')
+  let stored=false
+  const signed=await r2Url('upload',asset.path)
+  if(signed){
+   try{
+    const r2=await fetch(signed,{method:'PUT',headers:{'Content-Type':prepared.type},body:prepared.blob})
+    if(r2.ok)stored=true
+   }catch{}
+  }
+  if(!stored){
+   if(prepared.blob.size>52428800)throw Error('File exceeds the 50 MB fallback limit. Configure R2 secrets/CORS for up to 5 GB uploads.')
+   const res=await fetch(folder+bucket+asset.path,{method:'POST',headers:{...headers,'Content-Type':prepared.type,'cache-control':'no-store'},body:prepared.blob})
+   if(!res.ok)throw Error('Could not upload. Check room access and storage capacity.')
+  }
  }
  await rpc('finish',{id,key,path:asset.path,vectors})
  return vectors.length?'Ready':'Ready (no face indexed)'

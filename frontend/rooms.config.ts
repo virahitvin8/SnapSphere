@@ -9,7 +9,7 @@ export default defineConfig({
  const html=readFileSync(out+'rooms.html','utf8')
  const version=createHash('sha256').update(html).digest('hex').slice(0,14)
  writeFileSync(out+'index.html',html)
- for(const p of ['privacy.html','terms.html']) copyFileSync('public/'+p,out+p)
+ for(const p of ['privacy.html','terms.html','googlef3babdbe76351315.html']) copyFileSync('public/'+p,out+p)
  cpSync('../backend/models_cv',out+'models',{recursive:true})
  mkdirSync(out+'ort',{recursive:true})
  for(const ext of ['mjs','wasm']){

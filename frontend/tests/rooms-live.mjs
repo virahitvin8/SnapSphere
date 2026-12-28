@@ -32,7 +32,7 @@ monitor(host)
 let created=false
 try{
  await host.goto(base,{waitUntil:'networkidle'})
- await host.getByPlaceholder('e.g. Name & Name').fill('Gangotri & Sambasiva')
+ await host.getByPlaceholder('e.g. Name & Name').fill('Gangothri & Samba Siva')
  await host.locator('input').first().blur()
  await shot(host,'01-create')
  await btn(host,'Create room').click()
@@ -45,6 +45,7 @@ try{
  await host.evaluate(()=>navigator.clipboard.writeText(''))
  await btn(host,'Design & print banner').click()
  await btn(host,'Download PNG').waitFor()
+ await btn(host,'Wisteria').click()
  await btn(host,'Increase QR size').click()
  await btn(host,'Decrease QR size').click()
  await btn(host,'Center').click()

@@ -48,6 +48,20 @@ services:
       - snapsphere_storage:/app/storage
       - snapsphere_data:/app/data
 
+  minio:
+    image: minio/minio:latest
+    container_name: snapsphere-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-snapsphere}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-snapsphere123}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - snapsphere_minio:/data
+
   frontend:
     image: node:22-alpine
     container_name: snapsphere-frontend
@@ -67,4 +81,5 @@ volumes:
   snapsphere_pgdata:
   snapsphere_storage:
   snapsphere_data:
+  snapsphere_minio:
   snapsphere_frontend_node_modules:

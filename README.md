@@ -22,9 +22,9 @@ Open [SnapSphere](https://virahitvin8.github.io/SnapSphere/), enter names or a r
 
 ![Banner studio with a movable centered QR and font and theme controls](docs/screens/rooms/03-banner.png)
 
-Edit the title and instructions. Open **Personalize text & color** for handwriting, a date, venue or note, and a custom background. Drag the QR or use **−**, **+** and **Center**. Choose **Print** or **Download PNG**. Test a printed copy with a phone camera. Payment-only scanners may reject web links.
+Edit the title and instructions. Choose a floral or classic theme (`Wisteria`, `Rose`, `Haldi`, `Paper`, `Plum`, `Dusk`), drag any block (`header`, `QR`, `art`, `footer`) directly on the poster, or use **−**, **+** and **Center**. Open **Personalize text & color** for handwriting, a date, venue or note, and a custom background. Choose **Print** or **Download PNG**. Test a printed copy with a phone camera. Payment-only scanners may reject web links.
 
-The QR codes in these screenshots belong to a paused demonstration room (`Gangotri & Sambasiva`). Print the banner from your own room.
+The QR codes in these screenshots belong to a paused demonstration room. Print the banner from your own room.
 
 ## 3. Upload from the camera
 
@@ -32,7 +32,7 @@ The QR codes in these screenshots belong to a paused demonstration room (`Gangot
 
 Open the photographer link and choose **Select photos & videos**. For a connected camera or SD card, use **Automatic camera folder upload** in a compatible desktop browser. Select only the event folder. Keep the card connected, the tab open and the computer online. The browser checks that folder every six seconds, skips subfolders and avoids duplicate files. A disconnected camera cannot send photos.
 
-JPG, PNG and MP4 files up to 20 MB each are supported. The first upload downloads the face models. Wait for **Ready**. Videos use sampled frames, so short appearances can be missed.
+Large photos are automatically optimized in the browser; MP4 videos and files up to 50 MB each work on the Supabase Storage fallback, and up to 5 GB per file when Cloudflare R2 (`r2-sign`) is enabled. The first upload downloads the face models. Wait for **Ready** (photos without detected faces are still stored and marked **Ready (no face indexed)**). Videos use sampled frames, so short appearances can be missed.
 
 ## 4. Find and download your photos
 

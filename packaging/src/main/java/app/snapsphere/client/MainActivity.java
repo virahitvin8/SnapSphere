@@ -14,7 +14,7 @@ public final class MainActivity extends Activity {
         camera = null;
         if (request == null) return;
         Uri current = Uri.parse(String.valueOf(web.getUrl()));
-        if (allowed && "https".equals(current.getScheme()) && server.equals(current.getAuthority()))
+        if (allowed && trusted(current))
             request.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
         else request.deny();
     }
@@ -23,7 +23,19 @@ public final class MainActivity extends Activity {
         if (code == 2) finishCamera(results.length == 1 &&
             results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED);
     }
-    private String server;
+    private static final String PAGE = "file:///android_asset/connect.html";
+    private static final String HOST = "virahitvin8.github.io";
+    private static boolean trusted(Uri url) {
+        String authority = url.getEncodedAuthority();
+        return "https".equals(url.getScheme()) &&
+            (HOST.equals(authority) || (HOST + ":443").equals(authority));
+    }
+
+    private void offline() {
+        web.stopLoading();
+        web.loadUrl(PAGE + "#offline");
+    }
+
     private ValueCallback<Uri[]> pending;
 
     @Override public void onCreate(Bundle state) {
@@ -40,11 +52,10 @@ public final class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri url = request.getUrl();
-                if (!"https".equals(url.getScheme()) || url.getHost() == null || url.getUserInfo() != null)
-                    return true;
-                if (!request.isForMainFrame()) return false;
-                if (server == null && "external".equals(url.getFragment()) &&
-                        "file:///android_asset/connect.html".equals(view.getUrl())) {
+                if (!trusted(url)) return true;
+                if (request.isForMainFrame() && request.hasGesture() &&
+                        ("https://" + HOST + "/SnapSphere/#external").equals(url.toString()) &&
+                        (PAGE.equals(view.getUrl()) || (PAGE + "#offline").equals(view.getUrl()))) {
                     Intent browser = new Intent(Intent.ACTION_VIEW, url.buildUpon().fragment(null).build());
                     try { startActivity(browser); }
                     catch (android.content.ActivityNotFoundException e) {
@@ -52,15 +63,31 @@ public final class MainActivity extends Activity {
                     }
                     return true;
                 }
-                if (server == null) server = url.getAuthority();
-                return !server.equals(url.getAuthority());
+                return false;
+            }
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                // WebView skips shouldOverrideUrlLoading for form POSTs.
+                Uri url = request.getUrl();
+                if (request.isForMainFrame() && !trusted(url) &&
+                        !PAGE.equals(url.buildUpon().fragment(null).toString())) {
+                    return new WebResourceResponse("text/plain", "UTF-8", 403, "Blocked", null, null);
+                }
+                return null;
+            }
+            @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request.isForMainFrame() && trusted(request.getUrl())) offline();
+            }
+            @Override public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
+                if (request.isForMainFrame() && trusted(request.getUrl())) offline();
+            }
+            @Override public void onPageFinished(WebView view, String url) {
+                if (url.equals(PAGE + "#offline")) view.clearHistory();
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
             @Override public void onPermissionRequest(PermissionRequest request) {
                 Uri origin = request.getOrigin();
-                if (server == null || !"https".equals(origin.getScheme()) ||
-                    !server.equals(origin.getAuthority()) || camera != null ||
+                if (!trusted(origin) || camera != null ||
                     !java.util.Arrays.asList(request.getResources()).contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) {
                     request.deny();
                     return;
@@ -84,7 +111,7 @@ public final class MainActivity extends Activity {
                 return true;
             }
         });
-        web.loadUrl("file:///android_asset/connect.html");
+        web.loadUrl(PAGE);
     }
 
     @Override protected void onActivityResult(int code, int status, Intent data) {
@@ -97,7 +124,6 @@ public final class MainActivity extends Activity {
 
     @Override public void onBackPressed() {
         if (web.canGoBack()) web.goBack();
-        else if (server != null) recreate();
         else super.onBackPressed();
     }
 }

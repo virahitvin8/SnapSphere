@@ -33,12 +33,20 @@ export default function RoomPoster({ name, kind, url }: Props) {
 
 function Studio({ name, kind, url }: Props) {
   const link = eventLink(url)
-  const [title, setTitle] = useState<string>()
-  const [caption, setCaption] = useState('Scan for your photos')
-  const [label, setLabel] = useState<string>()
-  const [theme, setTheme] = useState(0)
-  const [size, setSize] = useState(800)
-  const [pos, setPos] = useState(center)
+  const storeKey = 'ss.poster.'+url
+  const [initial] = useState(()=>{
+    try {return JSON.parse(localStorage.getItem(storeKey)||'{}')}catch{return {}}
+  })
+  const [title, setTitle] = useState<string>(initial.title ?? name)
+  const [script, setScript] = useState<boolean>(initial.script ?? true)
+  const [showLabel, setShowLabel] = useState<boolean>(initial.showLabel ?? true)
+  const [note,setNote]=useState<string>(initial.note ?? '')
+  const [custom,setCustom]=useState<string>(initial.custom ?? '')
+  const [caption, setCaption] = useState<string>(initial.caption ?? 'Scan for your photos')
+  const [label, setLabel] = useState<string>(initial.label ?? kind)
+  const [theme, setTheme] = useState<number>(initial.theme ?? 0)
+  const [size, setSize] = useState<number>(initial.size ?? 800)
+  const [pos, setPos] = useState<typeof center>(initial.pos ?? center)
   const canvas = useRef<HTMLCanvasElement>(null)
   const qr = useRef<HTMLCanvasElement>(null)
   const printCanvas = useRef<HTMLCanvasElement>(null)
@@ -48,7 +56,12 @@ function Studio({ name, kind, url }: Props) {
 
   useEffect(() => {
     const c = canvas.current!.getContext('2d')!
-    const [, paper, ink, accent] = themes[theme]
+    try {localStorage.setItem(storeKey,JSON.stringify({title,label,theme,caption,size,pos,script,showLabel,note,custom}))}catch{/* private browsing */}
+    const [, background, text, accent] = themes[theme]
+    const paper=custom||background
+    const weights=[0.2126,0.7152,0.0722]
+    const light=weights.reduce((sum,w,i)=>{const channel=parseInt(paper.slice(1+i*2,3+i*2),16)/255;return sum+w*(channel<.04045?channel/12.92:((channel+.055)/1.055)**2.4)},0)
+    const ink=custom?(light>.18?'#10091a':'#ffffff'):text
     c.fillStyle = paper
     c.fillRect(0, 0, 1600, 2400)
     c.strokeStyle = accent
@@ -73,8 +86,8 @@ function Studio({ name, kind, url }: Props) {
       c.fillRect(-14, -14, 28, 28)
       c.restore()
     }
-    line(occasion.toUpperCase(), 178, 43, 'Arial, sans-serif')
-    line(heading, 345, 144, 'Georgia, serif')
+    if(showLabel)line(occasion.toUpperCase(), 160, 43, 'Arial, sans-serif')
+    line(heading, showLabel?338:280, script?184:144, script?'Allura, cursive':'Georgia, serif')
     ornament(501)
     if (link && qr.current) {
       const x = Math.round(pos.x - size / 2)
@@ -89,8 +102,8 @@ function Studio({ name, kind, url }: Props) {
     }
     ornament(1899)
     line(caption, 2050, 93, 'Georgia, serif')
-    line('S N A P S P H E R E', 2240, 36, 'Arial, sans-serif')
-  }, [heading, occasion, caption, theme, pos, size, link])
+    line(note || 'S N A P S P H E R E', 2240, note?50:36, 'Arial, sans-serif')
+  }, [heading, occasion, caption, theme, pos, size, link, note, script, showLabel, custom])
 
   function resize(delta: number) {
     const next = clamp(size + delta, 480, 1120)
@@ -171,10 +184,18 @@ function Studio({ name, kind, url }: Props) {
       <label>Names or event title<input maxLength={70} value={heading} onChange={e => setTitle(e.target.value)} /></label>
       <label>Occasion<input maxLength={48} value={occasion} onChange={e => setLabel(e.target.value)} /></label>
       <label>Scan message<input maxLength={60} value={caption} onChange={e => setCaption(e.target.value)} /></label>
+      <details><summary>Personalize text & color</summary>
+        <div className="ss-row">
+          <button onClick={()=>setShowLabel(!showLabel)}>{showLabel?'− Hide occasion':'+ Add occasion'}</button>
+          <button onClick={()=>setScript(!script)}>{script?'Classic lettering':'Handwriting'}</button>
+        </div>
+        <label>Venue, date or note<input maxLength={58} value={note} onChange={e=>setNote(e.target.value)}/></label>
+        <label>Custom background<input type="color" style={{height:48}} value={custom||themes[theme][1]} onChange={e=>setCustom(e.target.value)}/></label>
+      </details>
       <fieldset>
         <legend className="mb-2">Color theme</legend>
         <div className="ss-row">{themes.map(([text,bg,color], i) =>
-          <button type="button" key={text} style={{background:bg,color}} aria-pressed={theme===i} onClick={() => setTheme(i)}>{text}</button>
+          <button type="button" key={text} style={{background:bg,color}} aria-pressed={theme===i} onClick={() => {setTheme(i);setCustom('')}}>{text}</button>
         )}</div>
       </fieldset>
       {link ? <>

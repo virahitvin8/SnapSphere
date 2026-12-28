@@ -85,7 +85,7 @@ typography:
     "34": "2.125rem"
     "44": "2.75rem"
   serif:
-    fontFamily: "'Newsreader', Georgia, serif"
+    fontFamily: "'Newsreader', 'Newsreader Variable', Georgia, serif"
     fontStyle: "normal"
     fontWeight: 500
     lineHeight: 1.2
@@ -94,7 +94,7 @@ typography:
     fontWeight: 400
     lineHeight: 1.15
   sans:
-    fontFamily: "'DM Sans', system-ui, -apple-system, sans-serif"
+    fontFamily: "'DM Sans', 'DM Sans Variable', system-ui, -apple-system, sans-serif"
     fontWeight: 400
     lineHeight: 1.55
   mono:

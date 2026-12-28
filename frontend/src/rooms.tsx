@@ -16,6 +16,8 @@ const guest=params.get('e'), uploader=params.get('upload')
 const mode=guest?'guest':uploader?'photo':'host'
 const id=guest||uploader||''
 const vault='snapsphere.host.v4'
+const recovery=new URLSearchParams(location.hash.slice(1))
+const own=recovery.get('host')
 const queryKey=new URLSearchParams(location.hash.slice(1)).get('key')
 if(uploader && queryKey){sessionStorage.setItem('upload:'+id,queryKey);history.replaceState(null,'',location.pathname+location.search)}
 const uploadKey=sessionStorage.getItem('upload:'+id)||''
@@ -23,6 +25,13 @@ function saved():Owned[]{try{return JSON.parse(localStorage.getItem(vault)||'[]'
 const error=(e:unknown)=>e instanceof Error?e.message:'Please try again.'
 const update=()=>{if(document.visibilityState==='visible') navigator.serviceWorker?.getRegistration().then(reg=>reg?.update()).catch(()=>{})}
 if(import.meta.env.PROD && 'serviceWorker' in navigator){
+ const controlled=Boolean(navigator.serviceWorker.controller)
+ if(controlled)navigator.serviceWorker.addEventListener('controllerchange',()=>{
+  const notice=document.createElement('button')
+  notice.className='ota';notice.textContent='Update ready · Open after saving'
+  notice.onclick=()=>location.reload()
+  document.body.appendChild(notice)
+ },{once:true})
  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{})
  document.addEventListener('visibilitychange',update);window.addEventListener('online',update);setInterval(update,900000)
 }
@@ -50,6 +59,13 @@ function Host(){
  const data=await rpc(op,{id:r.id,key:r.key,invite})
  save({...r,...data,invite})
  })
+ useEffect(()=>{
+ if(own && queryKey && recovery.get('invite')){
+  history.replaceState(null,'',location.pathname)
+  void run(async()=>{const active=await rpc('host',{id:own,key:queryKey})
+   save({...active,key:queryKey,invite:recovery.get('invite')!})})
+ }
+ },[])
  const guestURL=root+'?e='+room?.id
  const uploadURL=root+'?upload='+room?.id+'#key='+room?.invite
  return <main>{notice&&<p className="warn" role="alert">{notice}</p>}
@@ -86,7 +102,9 @@ function Host(){
  <CopyLink href={guestURL} name="Copy guest link"/></article>
  </div>}
  <div className="line"><button onClick={()=>action('toggle',room)} disabled={busy}>{room.active?'Pause room':'Reopen room'}</button><button onClick={()=>show(undefined)}><Plus/>New room</button></div>
- <p>Keep this browser’s site data. Your host access is stored on this device.</p>
+ <details><summary>Open on another device</summary>
+ <p>Save this private recovery link somewhere safe. Anyone with it can manage this room. Never send it to guests or your photographer.</p>
+ <CopyLink name="Copy host recovery link" href={root+'#host='+room.id+'&key='+room.key+'&invite='+room.invite}/></details>
  </>}
  </section>}</main>
 }
@@ -94,6 +112,35 @@ function Host(){
 function Photographer(){
  const [items,setItems]=useState<string[]>([]),[status,setStatus]=useState('')
  const lock=useRef(false)
+ const [watching,watch]=useState(false)
+ const timer=useRef<number>(0)
+ const stop=()=>{window.clearInterval(timer.current);timer.current=0;watch(false)}
+ useEffect(()=>()=>window.clearInterval(timer.current),[])
+ async function folder(){
+  try{
+   const directory=await (window as unknown as Window & {showDirectoryPicker:()=>Promise<{values:()=>AsyncIterable<{kind:string;getFile():Promise<File>}>}>}).showDirectoryPicker()
+   const seen=new Set<string>()
+   let running=false
+   async function sync(){
+    if(lock.current||running)return
+    running=true
+    try{
+     for await(const entry of directory.values()){
+      if(!timer.current)break
+      if(entry.kind!=='file')continue
+      const file=await entry.getFile()
+      const identity=file.name+'-'+file.size+'-'+file.lastModified
+      if(!/^(image\/(jpeg|png)|video\/mp4)$/.test(file.type)||seen.has(identity)||Date.now()-file.lastModified<3000)continue
+      seen.add(identity)
+      await add([file])
+     }
+    }catch{stop();setStatus('Folder disconnected. Choose it again to resume.')}
+    finally{running=false}
+   }
+   timer.current=window.setInterval(()=>void sync(),6000)
+   watch(true);void sync()
+  }catch(e){if((e as Error).name!=='AbortError')setStatus('Folder unavailable. Select files directly.')}
+ }
  async function add(files:File[]){
  if(lock.current)return
  lock.current=true
@@ -106,6 +153,9 @@ function Photographer(){
  }
  return <><p>Choose the camera files to upload. Keep this page open until processing finishes.</p>
  <label className="solid primary"><ImagePlus/> Select photos & videos<input className="hidden" type="file" multiple accept="image/jpeg,image/png,video/mp4" disabled={!!status} onChange={e=>{void add(Array.from(e.target.files||[]));e.target.value=''}}/></label>
+ {'showDirectoryPicker' in window&&<details><summary>Automatic camera folder upload</summary>
+ <p>Choose only the folder for this event. Existing and new supported files in that folder will upload while this page stays open. Subfolders are skipped.</p>
+ <button onClick={watching?stop:folder}>{watching?'Stop watching':'Choose folder & start'}</button></details>}
  <small>JPG, PNG or MP4 · up to 20 MB each. The first upload loads the face models. Faces are indexed for this room only.</small>
  <p role="status">{status}</p>{items.map((x,i)=><p key={i}>{x}</p>)}</>
 }
@@ -132,7 +182,7 @@ function Gallery(){
  const name='SnapSphere-'+(i+1)+'.'+path.split('.').at(-1)
  setPhotos(prev=>[...prev,{url,name,file}])
  }
- setStatus('Found '+grant.paths.length+' likely matches.')
+ setStatus(grant.paths.length===1?'Found 1 likely match.':'Found '+grant.paths.length+' likely matches.')
  }catch(e){setStatus(error(e))}finally{setBusy(false)}
  }
  async function bundle(){

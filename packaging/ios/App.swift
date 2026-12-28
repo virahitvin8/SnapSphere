@@ -4,7 +4,14 @@ import WebKit
 @main
 final class App: UIResponder, UIApplicationDelegate, WKNavigationDelegate {
     var window: UIWindow?
-    private var server: URL?
+    private let host = "virahitvin8.github.io"
+    private lazy var offline = URL(string: page.absoluteString + "#offline")!
+
+    private func trusted(_ url: URL) -> Bool {
+        url.scheme == "https" && url.host == host && (url.port ?? 443) == 443 &&
+            url.user == nil && url.password == nil
+    }
+
     private let page = Bundle.main.url(forResource: "connect", withExtension: "html")!
 
     func application(_ application: UIApplication,
@@ -27,22 +34,49 @@ final class App: UIResponder, UIApplicationDelegate, WKNavigationDelegate {
         guard let frame = action.targetFrame, let url = action.request.url else {
             return decisionHandler(.cancel)
         }
-        if server == nil && url == page { return decisionHandler(.allow) }
-        guard url.scheme == "https", url.host != nil, url.user == nil, url.password == nil else {
+        if frame.isMainFrame && (url == page || url == offline) {
+            return decisionHandler(.allow)
+        }
+        guard trusted(url) else { return decisionHandler(.cancel) }
+        if frame.isMainFrame && action.navigationType == .linkActivated &&
+            (webView.url == page || webView.url == offline) &&
+            url.absoluteString == "https://\(host)/SnapSphere/#external" {
+            UIApplication.shared.open(URL(string: "https://\(host)/SnapSphere/")!)
             return decisionHandler(.cancel)
         }
-        if frame.isMainFrame {
-            if server == nil && url.fragment == "external" && webView.url?.path == page.path {
-                var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
-                components?.fragment = nil
-                if let address = components?.url { UIApplication.shared.open(address) }
-                return decisionHandler(.cancel)
-            }
-            if server == nil { server = url }
-            guard url.host == server?.host, (url.port ?? 443) == (server?.port ?? 443) else {
-                return decisionHandler(.cancel)
-            }
+        decisionHandler(.allow)
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
+                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        guard let url = response.response.url else { return decisionHandler(.cancel) }
+        if response.isForMainFrame && (url == page || url == offline) {
+            return decisionHandler(.allow)
+        }
+        if !trusted(url) || ((response.response as? HTTPURLResponse)?.statusCode ?? 200) >= 400 {
+            decisionHandler(.cancel)
+            if response.isForMainFrame { showRetry(webView) }
+            return
         }
         decisionHandler(.allow)
+    }
+
+    private func showRetry(_ webView: WKWebView) {
+        webView.loadFileURL(offline, allowingReadAccessTo: page)
+    }
+
+    private func handleFailure(_ webView: WKWebView, _ error: NSError) {
+        if error.code == NSURLErrorCancelled || (error.domain == "WebKitErrorDomain" && error.code == 102) { return }
+        if let url = error.userInfo[NSURLErrorFailingURLErrorKey] as? URL, url.isFileURL { return }
+        showRetry(webView)
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
+                 withError error: Error) {
+        handleFailure(webView, error as NSError)
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        handleFailure(webView, error as NSError)
     }
 }

@@ -39,9 +39,9 @@ The SnapSphere identity uses the Royal Plum (`#241238`) × Champagne Gold (`#C8A
 
 1. **Host — Create a Live Event or Past-Event Archive**
    - Sign in (or click **Enter Demo Studio** locally) and open **Create Event** (`/events/new`).
-   - Enter event title, couple/celebrant names, venue, date, and choose **Live Event** or **Past Archive**.
-   - Customize the theme (Royal Purple × Champagne Gold or 7 additional themes), text order (`names_first`, `event_first`, `welcome_first`, `scan_first`), and persistent guest welcome/status notices in **Banner Studio** (`/banner`).
-   - Export the print-ready **PNG**, **PDF**, or **SVG** QR board from **QR & Sharing** (`/qr`).
+   - Enter event title, couple/celebrant names, venue, date, and pick a celebration preset (`Wedding`, `Reception`, `Haldi`, `Engagement`, `Baby Shower`, `Birthday`, `Anniversary`, `Memorial / Remembrance`, and more).
+   - Grab both links immediately from the **2 Links Ready for Your Event** card on `/` (and `/qr`): **Link 1** for the photographer to upload photos, **Link 2** for the guest QR and printable banner.
+   - Use the big **`+` / `-` Quick Customize** controls in **Banner Studio** (`/banner`) to resize the QR, snap it dead center or nudge X/Y position, scale names, add/remove up to 4 custom text lines, pick colors/templates, and export print-ready **PNG**, **PDF**, **QR SVG**, or **Poster SVG**.
 2. **Photographer — Live SD-Card Watcher or Browser Upload**
    - Generate a revocable event invite token (`ss_inv_...`) from the host studio.
    - Upload directly via the browser uploader (resumable chunked uploads with SHA-256 deduplication) or run the zero-dependency Python watcher against a connected SD-card reader:
@@ -66,7 +66,7 @@ The SnapSphere identity uses the Royal Plum (`#241238`) × Champagne Gold (`#C8A
 
 One app serves hosts at `/host`, photographers at `/photographer` and guests via their event QR. For the simplest installation open your organiser’s HTTPS site and use Install App or Add to Home Screen. A camera or general QR reader can open the link. Payment-only scanners may reject web links.
 
-Windows EXE, macOS DMG, Linux AppImage, Android debug APK and unsigned iOS IPA are developer previews. Connect only to a trusted SnapSphere HTTPS server. Desktop builds have no publisher signature. The IPA requires Apple signing before installation. Android debug keys can change between builds. Keep the same signing identity for native upgrades.
+Opening the Windows, macOS, or Linux desktop app launches straight into SnapSphere with an animated royal plum & gold S-aperture splash screen (no server URL prompt wall). An optional **File → Connect Cloud Server…** menu item lets hosts point at a self-hosted HTTPS backend when needed. Android and iOS builds open via `connect.html` straight to the hosted HTTPS gallery (`https://virahitvin8.github.io/SnapSphere/`). On `v0.4.0-beta`, the Android APK is signed automatically via the protected `android-beta-040` GitHub Environment; desktop (Windows/macOS/Linux) and iOS preview builds remain unsigned until publisher/Apple signing secrets are added.
 
 Hosted web changes arrive on the next online page load. The installed web app checks for updates on launch, resume, reconnect and every 15 minutes while visible. Active uploads continue without a forced reload. Native shell changes require a new signed build.
 
@@ -86,7 +86,7 @@ For public use, configure TLS at a reverse proxy, verify /api/health and a guest
 2. **Banner & Guest Page Studio:** Customize Royal Purple × Champagne Gold (or 7 additional editorial & floral) themes, pick poster/page text order (`names_first`, `event_first`, `welcome_first`, `scan_first`), configure persistent welcome messages and automated guest status notices, and export print-ready **PNG**, **PDF**, and **SVG QR** boards with an unobstructed QR quiet zone.
 3. **Photographer & USB Card Workflows:** Issue event-scoped, revocable invite tokens (`ss_inv_...`). Upload via browser folder picker (Uppy / chunked resumable transfers with SHA-256 deduplication) or run the zero-dependency Python SD-card folder watcher (`watcher/card_watcher.py`).
 4. **Strict Face-Only Guest Delivery:** Guests scan the venue QR on any phone camera or Google Lens (no app install), opt in to a live camera selfie (processed in memory and discarded immediately), and see **only** photos and video clips where their own face clears the calibrated OpenCV Zoo YuNet + SFace threshold — never merging relatives-only, same-stage strangers, or unrelated event photos.
-5. **Originals, Streaming ZIP & Backups:** Guests download individual full-resolution JPG/PNG/MP4 originals or a bundled ZIP archive. Hosts keep ownership with private local/R2 storage, optional Google Drive (`drive.file` scope) visible event folder sync, export manifests, and instant QR deactivation.
+5. **Originals, Streaming ZIP & Auto Drive Subfolders:** Guests download individual full-resolution JPG/PNG/MP4 originals or a bundled ZIP archive. Hosts keep ownership with private local/R2/Supabase storage, automatic `SnapSphere/<Event Title>` visible Google Drive folder sync (`drive.file` scope), export manifests, and instant QR deactivation.
 
 ---
 
@@ -167,9 +167,9 @@ python watcher/card_watcher.py --token <INVITE_TOKEN> --watch-dir D:\DCIM --labe
 ## Verification Status
 
 Latest local verification summary (see [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md)):
-- Backend + Watcher pytest: `39 passed, 1 skipped` (`test_api_isolation.py`, `test_cv_isolation.py`, `test_supabase_and_storage.py`, `test_v11_archive_notices.py`, `watcher/test_watcher.py`; live Supabase suite `3 passed` with `SNAPSPHERE_RUN_LIVE_SUPABASE_TESTS=1`)
+- Backend + Watcher pytest: `41 passed, 1 skipped` (`test_api_isolation.py`, `test_cv_isolation.py`, `test_supabase_and_storage.py`, `test_v11_archive_notices.py`, `watcher/test_watcher.py`; live Supabase suite `3 passed` with `SNAPSPHERE_RUN_LIVE_SUPABASE_TESTS=1`)
 - Zero-dependency Watcher `unittest` (`python -S`): `11` tests `OK`
-- Packaging contract tests (`packaging/check.cjs`): `2 passed`
+- Packaging contract tests (`packaging/check.cjs`): `6 passed`
 - Frontend TypeScript (`tsc --noEmit`), Vite PWA build, `impeccable detect src/` (`0` anti-patterns), and headless Chrome desktop/mobile E2E (`tour.mjs`): passed
 - **Not tested against live external credentials:** Cloudflare R2, Google Drive OAuth, and publisher/Apple/Android signing secrets require provisioned production keys; native iOS/Android camera apps require physical devices.
 

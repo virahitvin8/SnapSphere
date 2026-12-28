@@ -848,3 +848,231 @@ def test_r2_drive_backup_and_retries(api_client, monkeypatch):
     assert len(uploads) == 2
     overview = client.get("/api/storage/overview", headers=headers).json()
     assert overview["events"][0]["storage_provider"] == "r2"
+
+
+def test_default_banner_config_clamping_and_persistence(api_client: tuple[TestClient, Path]) -> None:
+    from app.schemas import default_banner_config
+
+    defaults = default_banner_config()
+    assert defaults["qr_scale"] == 1.0
+    assert defaults["qr_offset_x"] == 0
+    assert defaults["qr_offset_y"] == 0
+    assert defaults["title_scale"] == 1.0
+    assert defaults["custom_lines"] == []
+
+    clamped_low = default_banner_config(
+        partial={
+            "qr_scale": 0.1,
+            "qr_offset_x": -999,
+            "qr_offset_y": -121,
+            "title_scale": 0.2,
+            "custom_lines": [
+                "  First line  ",
+                "",
+                "   ",
+                123,
+                "x" * 95,
+                "Third",
+                "Fourth",
+                "Fifth dropped",
+            ],
+        }
+    )
+    assert clamped_low["qr_scale"] == 0.6
+    assert clamped_low["qr_offset_x"] == -120
+    assert clamped_low["qr_offset_y"] == -120
+    assert clamped_low["title_scale"] == 0.7
+    assert clamped_low["custom_lines"] == ["First line", "x" * 80, "Third", "Fourth"]
+
+    clamped_high = default_banner_config(
+        partial={
+            "qr_scale": 2.4,
+            "qr_offset_x": 500,
+            "qr_offset_y": 140.6,
+            "title_scale": 3.0,
+            "custom_lines": "not-a-list",
+        }
+    )
+    assert clamped_high["qr_scale"] == 1.5
+    assert clamped_high["qr_offset_x"] == 120
+    assert clamped_high["qr_offset_y"] == 120
+    assert clamped_high["title_scale"] == 1.4
+    assert clamped_high["custom_lines"] == []
+
+    invalid = default_banner_config(
+        partial={
+            "qr_scale": "bad",
+            "qr_offset_x": True,
+            "qr_offset_y": float("nan"),
+            "title_scale": float("inf"),
+            "custom_lines": {"a": "b"},
+        }
+    )
+    assert invalid["qr_scale"] == 1.0
+    assert invalid["qr_offset_x"] == 0
+    assert invalid["qr_offset_y"] == 0
+    assert invalid["title_scale"] == 1.0
+    assert invalid["custom_lines"] == []
+
+    client, _ = api_client
+    headers, _ = _register_and_auth(client, "bannercfg@example.com", "Banner Config Host")
+    created = _create_event(
+        client,
+        headers,
+        title="Custom Banner Event",
+        banner_config_json={
+            "template": "royal_purple_gold",
+            "qr_scale": 1.25,
+            "qr_offset_x": -24,
+            "qr_offset_y": 32,
+            "title_scale": 1.15,
+            "custom_lines": ["  Welcome guests ", "Hall B"],
+        },
+    )
+    cfg = created["banner_config_json"]
+    assert cfg["qr_scale"] == 1.25
+    assert cfg["qr_offset_x"] == -24
+    assert cfg["qr_offset_y"] == 32
+    assert cfg["title_scale"] == 1.15
+    assert cfg["custom_lines"] == ["Welcome guests", "Hall B"]
+
+    patched = client.patch(
+        f"/api/events/{created['id']}",
+        headers=headers,
+        json={
+            "banner_config_json": {
+                **cfg,
+                "qr_scale": 9.9,
+                "qr_offset_x": -500,
+                "qr_offset_y": "oops",
+                "title_scale": 0.1,
+                "custom_lines": ["Line 1", "Line 2", "Line 3", "Line 4", "Line 5"],
+            }
+        },
+    )
+    assert patched.status_code == 200, patched.text
+    pcfg = patched.json()["event"]["banner_config_json"]
+    assert pcfg["qr_scale"] == 1.5
+    assert pcfg["qr_offset_x"] == -120
+    assert pcfg["qr_offset_y"] == 0
+    assert pcfg["title_scale"] == 0.7
+    assert pcfg["custom_lines"] == ["Line 1", "Line 2", "Line 3", "Line 4"]
+
+
+def test_drive_root_snapsphere_folder_and_subfolder_wiring(
+    api_client: tuple[TestClient, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import json
+
+    import httpx
+
+    from app.errors import SnapSphereError
+    from app.services.storage_service import GoogleDriveStorage
+
+    client, _ = api_client
+    cfg = get_settings()
+    cfg.google_client_id = cfg.google_client_secret = "fixture"
+    headers, _ = _register_and_auth(client, "driveroot@example.org", "Drive Root Host")
+    event = _create_event(client, headers, title="Ananya & Vikram Wedding")
+    eid = event["id"]
+
+    recorded_requests: list[tuple[str, str, dict, dict | None]] = []
+    root_folders: list[dict] = []
+    next_id = {"n": 1}
+
+    def respond(req: httpx.Request) -> httpx.Response:
+        path = req.url.path
+        params = dict(req.url.params)
+        body = json.loads(req.content.decode("utf-8")) if req.content and req.headers.get("content-type", "").startswith("application/json") else None
+        recorded_requests.append((req.method, path, params, body))
+
+        if path == "/token":
+            return httpx.Response(200, json={"access_token": "tok", "refresh_token": "ref", "expires_in": 3600})
+        if path.endswith("/about"):
+            return httpx.Response(200, json={"user": {"emailAddress": "host@example.org"}})
+        if path == "/drive/v3/files" and req.method == "GET":
+            assert params.get("q") == "name = 'SnapSphere' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+            assert params.get("spaces") == "drive"
+            return httpx.Response(200, json={"files": list(root_folders)})
+        if path == "/drive/v3/files" and req.method == "POST":
+            assert body is not None
+            fid = f"folder_{next_id['n']}"
+            next_id["n"] += 1
+            if body.get("name") == "SnapSphere" and "parents" not in body:
+                entry = {"id": fid, "name": "SnapSphere", "mimeType": "application/vnd.google-apps.folder"}
+                root_folders.append(entry)
+                return httpx.Response(200, json=entry)
+            return httpx.Response(
+                200,
+                json={"id": fid, "name": body["name"], "mimeType": body["mimeType"], "parents": body.get("parents")},
+            )
+        if path == "/drive/v3/files/existing_ok" and req.method == "GET":
+            return httpx.Response(
+                200,
+                json={"id": "existing_ok", "name": "Ananya & Vikram Wedding", "trashed": False, "mimeType": "application/vnd.google-apps.folder"},
+            )
+        if path == "/drive/v3/files/not_a_folder" and req.method == "GET":
+            return httpx.Response(
+                200,
+                json={"id": "not_a_folder", "name": "file.jpg", "trashed": False, "mimeType": "image/jpeg"},
+            )
+        if path == "/drive/v3/files/trashed_folder" and req.method == "GET":
+            return httpx.Response(
+                200,
+                json={"id": "trashed_folder", "name": "Old", "trashed": True, "mimeType": "application/vnd.google-apps.folder"},
+            )
+        return httpx.Response(404)
+
+    original = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: original(transport=httpx.MockTransport(respond), **kw))
+
+    # Connect Drive OAuth and sync first event (root SnapSphere does not exist yet)
+    oauth = client.post("/api/storage/google-drive/auth-url", headers=headers).json()
+    cb = client.post("/api/storage/google-drive/callback", headers=headers, json={"state": oauth["state"], "code": "fixture"})
+    assert cb.status_code == 200
+
+    sync_resp = client.post(f"/api/events/{eid}/backup/sync", headers=headers, json={"target_provider": "google_drive"})
+    assert sync_resp.status_code == 200, sync_resp.text
+    sync_data = sync_resp.json()
+    assert sync_data["drive_folder_id"] == "folder_2"
+    assert sync_data["drive_folder_name"] == "Ananya & Vikram Wedding"
+
+    post_calls = [body for method, path, _, body in recorded_requests if method == "POST" and path == "/drive/v3/files"]
+    assert post_calls == [
+        {"name": "SnapSphere", "mimeType": "application/vnd.google-apps.folder"},
+        {"name": "Ananya & Vikram Wedding", "mimeType": "application/vnd.google-apps.folder", "parents": ["folder_1"]},
+    ]
+
+    # Second event reuses existing SnapSphere root folder instead of creating a duplicate
+    event2 = _create_event(client, headers, title="Meera Reception")
+    recorded_requests.clear()
+    sync_resp2 = client.post(f"/api/events/{event2['id']}/backup/sync", headers=headers, json={"target_provider": "google_drive"})
+    assert sync_resp2.status_code == 200, sync_resp2.text
+    assert sync_resp2.json()["drive_folder_name"] == "Meera Reception"
+    post_calls2 = [body for method, path, _, body in recorded_requests if method == "POST" and path == "/drive/v3/files"]
+    assert post_calls2 == [
+        {"name": "Meera Reception", "mimeType": "application/vnd.google-apps.folder", "parents": ["folder_1"]},
+    ]
+
+    # Direct verification of existing_folder_id checks (reuse, trashed fallback, non-folder error, invalid ID error)
+    import asyncio
+
+    drive = GoogleDriveStorage()
+    reused = asyncio.run(drive.ensure_visible_event_folder("tok", "Ignored", existing_folder_id="existing_ok"))
+    assert reused == ("existing_ok", "Ananya & Vikram Wedding")
+
+    recorded_requests.clear()
+    recreated = asyncio.run(drive.ensure_visible_event_folder("tok", "Recovered", existing_folder_id="trashed_folder"))
+    assert recreated[1] == "Recovered"
+    post_calls3 = [body for method, path, _, body in recorded_requests if method == "POST" and path == "/drive/v3/files"]
+    assert post_calls3 == [
+        {"name": "Recovered", "mimeType": "application/vnd.google-apps.folder", "parents": ["folder_1"]},
+    ]
+
+    with pytest.raises(SnapSphereError):
+        asyncio.run(drive.ensure_visible_event_folder("tok", "Bad", existing_folder_id="not_a_folder"))
+
+    with pytest.raises(SnapSphereError):
+        asyncio.run(drive.ensure_visible_event_folder("tok", "Bad", existing_folder_id="bad/id!"))
+

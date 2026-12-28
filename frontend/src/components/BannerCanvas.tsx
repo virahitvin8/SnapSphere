@@ -229,11 +229,98 @@ export const PAPER_SIZE_DIMENSIONS_MM: Record<
   tabletop: { label: 'Tabletop · 5 × 7 in', widthMm: 127, heightMm: 177.8 },
 };
 
+export interface BannerLayoutFields {
+  qr_scale?: number;
+  qr_offset_x?: number;
+  qr_offset_y?: number;
+  title_scale?: number;
+  custom_lines?: string[];
+}
+
+export type BannerConfigWithLayout = BannerConfig & BannerLayoutFields;
+
+export const BANNER_LAYOUT_LIMITS = {
+  qrScaleMin: 0.6,
+  qrScaleMax: 1.5,
+  qrScaleStep: 0.1,
+  qrOffsetMin: -120,
+  qrOffsetMax: 120,
+  qrOffsetStep: 12,
+  titleScaleMin: 0.7,
+  titleScaleMax: 1.4,
+  titleScaleStep: 0.1,
+  maxCustomLines: 4,
+  maxCustomLineLength: 64,
+} as const;
+
+export interface NormalizedBannerLayout {
+  qrScale: number;
+  qrOffsetX: number;
+  qrOffsetY: number;
+  titleScale: number;
+  customLines: string[];
+}
+
+function clampLayoutValue(value: number, min: number, max: number): number {
+  if (!Number.isFinite(value)) return min;
+  return Math.min(max, Math.max(min, value));
+}
+
+export function normalizeBannerLayout(config: BannerConfigWithLayout): NormalizedBannerLayout {
+  const qrScale = Number(
+    clampLayoutValue(
+      config.qr_scale ?? 1,
+      BANNER_LAYOUT_LIMITS.qrScaleMin,
+      BANNER_LAYOUT_LIMITS.qrScaleMax
+    ).toFixed(2)
+  );
+  const qrOffsetX = Math.round(
+    clampLayoutValue(
+      config.qr_offset_x ?? 0,
+      BANNER_LAYOUT_LIMITS.qrOffsetMin,
+      BANNER_LAYOUT_LIMITS.qrOffsetMax
+    )
+  );
+  const qrOffsetY = Math.round(
+    clampLayoutValue(
+      config.qr_offset_y ?? 0,
+      BANNER_LAYOUT_LIMITS.qrOffsetMin,
+      BANNER_LAYOUT_LIMITS.qrOffsetMax
+    )
+  );
+  const titleScale = Number(
+    clampLayoutValue(
+      config.title_scale ?? 1,
+      BANNER_LAYOUT_LIMITS.titleScaleMin,
+      BANNER_LAYOUT_LIMITS.titleScaleMax
+    ).toFixed(2)
+  );
+  const customLines = Array.isArray(config.custom_lines)
+    ? config.custom_lines
+        .map((line) => (typeof line === 'string' ? line.trim() : ''))
+        .filter(Boolean)
+        .slice(0, BANNER_LAYOUT_LIMITS.maxCustomLines)
+    : [];
+
+  return { qrScale, qrOffsetX, qrOffsetY, titleScale, customLines };
+}
+
+export function hasCustomBannerLayout(config: BannerConfigWithLayout): boolean {
+  const layout = normalizeBannerLayout(config);
+  return (
+    Math.abs(layout.qrScale - 1) > 0.001 ||
+    layout.qrOffsetX !== 0 ||
+    layout.qrOffsetY !== 0 ||
+    Math.abs(layout.titleScale - 1) > 0.001 ||
+    layout.customLines.length > 0
+  );
+}
+
 export interface BannerRenderProps {
   title: string;
   slug: string;
   functionType: string;
-  config: BannerConfig;
+  config: BannerConfigWithLayout;
   textOrder?: GuestTextOrder;
   guestUrl?: string;
   className?: string;
@@ -242,6 +329,7 @@ export interface BannerRenderProps {
 export interface BannerCanvasHandle {
   exportPng: () => Promise<void>;
   exportQrSvg: () => Promise<void>;
+  exportBannerSvg: () => Promise<void>;
   exportClientPdf: (paperSize?: BannerPaperSize) => Promise<void>;
 }
 
@@ -429,6 +517,7 @@ export async function renderBannerToCanvas({
   }
 
   const palette = resolvePalette(config);
+  const layout = normalizeBannerLayout(config);
   const template = config.template;
   const dark = isDarkTemplate(template);
   const resolvedUrl = guestUrl || buildPublicEventUrl(slug);
@@ -588,7 +677,11 @@ export async function renderBannerToCanvas({
 
   const kickerText = (config.kicker || '').trim();
   const instructionText = config.instruction?.trim() || 'Scan here, get your photos';
-  const heroFont = getHeroFontStackCanvas(config.font_style);
+  const baseHeroFont = getHeroFontStackCanvas(config.font_style);
+  const heroFont = {
+    ...baseHeroFont,
+    sizePx: Math.round(baseHeroFont.sizePx * layout.titleScale),
+  };
   const heroText = heroFont.uppercase
     ? (title || 'Celebration').toUpperCase()
     : title || 'Celebration';
@@ -637,6 +730,25 @@ export async function renderBannerToCanvas({
     for (const line of lines) {
       ctx.fillText(line, width / 2, y);
       y += sizePx * 1.15;
+    }
+    return y;
+  };
+
+  const drawCustomLines = (startY: number, compact = false): number => {
+    if (layout.customLines.length === 0) return startY;
+    const fontSize = compact || layout.customLines.length >= 3 ? 25 : 28;
+    const step = compact || layout.customLines.length >= 3 ? 34 : 38;
+    ctx.fillStyle = mutedTone;
+    ctx.font = `500 ${fontSize}px "DM Sans", sans-serif`;
+    let y = startY;
+    for (const line of layout.customLines) {
+      if (y > 2248) break;
+      const truncated =
+        ctx.measureText(line).width > 1180
+          ? `${line.slice(0, 56).trim()}…`
+          : line;
+      ctx.fillText(truncated, width / 2, y);
+      y += step;
     }
     return y;
   };
@@ -699,14 +811,71 @@ export async function renderBannerToCanvas({
     drawInstruction(y, 82);
   }
 
-  // 6. Center Pure White QR Quiet Zone (never occluded)
-  const qrCardSize = 560;
-  const qrCardX = (width - qrCardSize) / 2;
-  const qrCardY = 820;
-  const qrPad = 46;
+  // Compute Center QR Geometry (dead-center at scale=1, offsetX=0, offsetY=0)
+  const baseQrCardSize = 560;
+  const qrCardSize = Math.round(baseQrCardSize * layout.qrScale);
+  const qrPad = Math.max(24, Math.round(46 * layout.qrScale));
+  const qrCenterX = width / 2 + layout.qrOffsetX;
+  const qrCenterY = 1100 + layout.qrOffsetY;
+  const qrCardX = Math.round(qrCenterX - qrCardSize / 2);
+  const qrCardY = Math.round(qrCenterY - qrCardSize / 2);
+  const qrCaptionY = qrCardY + qrCardSize + 52;
+  const qrBlockBottom = config.show_short_url ? qrCaptionY + 58 : qrCaptionY + 18;
 
+  // 6. Bottom Composition Slot (drawn before QR quiet zone so QR is never occluded)
+  const customBlockHeight = layout.customLines.length > 0 ? layout.customLines.length * 38 + 30 : 0;
+  const bottomStartY = Math.min(
+    Math.max(1660, qrBlockBottom + 86),
+    Math.max(1660, 2230 - customBlockHeight - 280)
+  );
+  const compactBottom = bottomStartY > 1760 || layout.customLines.length >= 3;
+
+  if (textOrder === 'names_first' || textOrder === 'event_first') {
+    const afterInst = drawInstruction(bottomStartY, compactBottom ? 64 : 72);
+    drawRule(afterInst + 18);
+    ctx.fillStyle = primaryTextTone;
+    ctx.font = `400 ${compactBottom ? 36 : 42}px Newsreader, Georgia, serif`;
+    ctx.fillText(taglineText, width / 2, afterInst + (compactBottom ? 76 : 94));
+    ctx.fillStyle = mutedTone;
+    ctx.font = `400 ${compactBottom ? 25 : 28}px "DM Sans", sans-serif`;
+    const subY = afterInst + (compactBottom ? 120 : 150);
+    ctx.fillText(sublineText, width / 2, subY);
+    drawCustomLines(subY + (compactBottom ? 44 : 54), compactBottom);
+  } else if (textOrder === 'welcome_first') {
+    const afterInst = drawInstruction(bottomStartY, compactBottom ? 64 : 72);
+    drawRule(afterInst + 22);
+    ctx.fillStyle = secondaryTone;
+    ctx.font = `600 ${compactBottom ? 26 : 30}px "DM Sans", sans-serif`;
+    let y = afterInst + (compactBottom ? 76 : 94);
+    ctx.fillText(labelText, width / 2, y);
+    if (kickerText) {
+      y += compactBottom ? 42 : 54;
+      ctx.fillStyle = mutedTone;
+      ctx.font = `400 ${compactBottom ? 25 : 28}px "DM Sans", sans-serif`;
+      ctx.fillText(kickerText, width / 2, y);
+    }
+    drawCustomLines(y + (compactBottom ? 44 : 54), compactBottom);
+  } else {
+    // scan_first
+    const afterTitle = drawHeroTitle(bottomStartY + 10);
+    ctx.fillStyle = secondaryTone;
+    ctx.font = '600 28px "DM Sans", sans-serif';
+    ctx.fillText(labelText, width / 2, afterTitle + 12);
+    drawRule(afterTitle + (compactBottom ? 44 : 58));
+    ctx.fillStyle = primaryTextTone;
+    ctx.font = `400 ${compactBottom ? 36 : 42}px Newsreader, Georgia, serif`;
+    const tagY = afterTitle + (compactBottom ? 104 : 132);
+    ctx.fillText(taglineText, width / 2, tagY);
+    ctx.fillStyle = mutedTone;
+    ctx.font = `400 ${compactBottom ? 25 : 28}px "DM Sans", sans-serif`;
+    const subY = tagY + (compactBottom ? 44 : 56);
+    ctx.fillText(sublineText, width / 2, subY);
+    drawCustomLines(subY + (compactBottom ? 42 : 52), compactBottom);
+  }
+
+  // 7. Center Pure White QR Quiet Zone (drawn last so it is never occluded)
   ctx.save();
-  drawRoundedRectPath(ctx, qrCardX, qrCardY, qrCardSize, qrCardSize, 28);
+  drawRoundedRectPath(ctx, qrCardX, qrCardY, qrCardSize, qrCardSize, Math.round(28 * layout.qrScale));
   ctx.fillStyle = '#FFFFFF';
   ctx.fill();
   ctx.lineWidth = 3;
@@ -714,72 +883,318 @@ export async function renderBannerToCanvas({
   ctx.stroke();
   ctx.restore();
 
-  const qrBlob = await generateQrBlob(resolvedUrl, 'png', qrCardSize - qrPad * 2, 0);
+  const innerQrSize = Math.max(120, qrCardSize - qrPad * 2);
+  const qrBlob = await generateQrBlob(resolvedUrl, 'png', innerQrSize, 0);
   const qrObjUrl = URL.createObjectURL(qrBlob);
   try {
     const qrImg = await loadImageSafe(qrObjUrl);
     if (qrImg) {
-      ctx.drawImage(
-        qrImg,
-        qrCardX + qrPad,
-        qrCardY + qrPad,
-        qrCardSize - qrPad * 2,
-        qrCardSize - qrPad * 2
-      );
+      ctx.drawImage(qrImg, qrCardX + qrPad, qrCardY + qrPad, innerQrSize, innerQrSize);
     }
   } finally {
     URL.revokeObjectURL(qrObjUrl);
   }
 
-  let belowQrY = qrCardY + qrCardSize + 54;
   ctx.fillStyle = mutedTone;
   ctx.font = '600 24px "DM Sans", sans-serif';
-  ctx.fillText('SCAN WITH CAMERA OR GOOGLE LENS', width / 2, belowQrY);
+  ctx.fillText('SCAN WITH CAMERA OR GOOGLE LENS', qrCenterX, qrCaptionY);
 
   if (config.show_short_url) {
-    belowQrY += 44;
     ctx.fillStyle = primaryTextTone;
     ctx.font = '500 26px "JetBrains Mono", monospace';
-    ctx.fillText(shortUrl, width / 2, belowQrY);
-  }
-
-  // 7. Bottom Composition Slot
-  if (textOrder === 'names_first' || textOrder === 'event_first') {
-    const afterInst = drawInstruction(1660, 72);
-    drawRule(afterInst + 18);
-    ctx.fillStyle = primaryTextTone;
-    ctx.font = '400 42px Newsreader, Georgia, serif';
-    ctx.fillText(taglineText, width / 2, afterInst + 94);
-    ctx.fillStyle = mutedTone;
-    ctx.font = '400 28px "DM Sans", sans-serif';
-    ctx.fillText(sublineText, width / 2, afterInst + 150);
-  } else if (textOrder === 'welcome_first') {
-    const afterInst = drawInstruction(1660, 72);
-    drawRule(afterInst + 22);
-    ctx.fillStyle = secondaryTone;
-    ctx.font = '600 30px "DM Sans", sans-serif';
-    ctx.fillText(labelText, width / 2, afterInst + 94);
-    if (kickerText) {
-      ctx.fillStyle = mutedTone;
-      ctx.font = '400 28px "DM Sans", sans-serif';
-      ctx.fillText(kickerText, width / 2, afterInst + 148);
-    }
-  } else {
-    // scan_first
-    const afterTitle = drawHeroTitle(1670);
-    ctx.fillStyle = secondaryTone;
-    ctx.font = '600 28px "DM Sans", sans-serif';
-    ctx.fillText(labelText, width / 2, afterTitle + 12);
-    drawRule(afterTitle + 58);
-    ctx.fillStyle = primaryTextTone;
-    ctx.font = '400 42px Newsreader, Georgia, serif';
-    ctx.fillText(taglineText, width / 2, afterTitle + 132);
-    ctx.fillStyle = mutedTone;
-    ctx.font = '400 28px "DM Sans", sans-serif';
-    ctx.fillText(sublineText, width / 2, afterTitle + 188);
+    ctx.fillText(shortUrl, qrCenterX, qrCaptionY + 44);
   }
 
   return canvas;
+}
+
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function normalizeEmbeddedQrSvg(
+  rawSvg: string,
+  x: number,
+  y: number,
+  size: number
+): string {
+  const withoutDecl = rawSvg.replace(/<\?xml[\s\S]*?\?>/i, '').trim();
+  const viewBoxMatch = withoutDecl.match(/viewBox="([^"]+)"/i);
+  const widthMatch = withoutDecl.match(/width="([0-9.]+)"/i);
+  const heightMatch = withoutDecl.match(/height="([0-9.]+)"/i);
+  const innerMatch = withoutDecl.match(/<svg[^>]*>([\s\S]*)<\/svg>/i);
+  const viewBox =
+    viewBoxMatch?.[1] ||
+    `0 0 ${widthMatch?.[1] || String(size)} ${heightMatch?.[1] || String(size)}`;
+  const inner = innerMatch?.[1] || '';
+  return `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="${escapeXml(viewBox)}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
+}
+
+export async function renderBannerSvg({
+  title,
+  slug,
+  functionType,
+  config,
+  textOrder = 'scan_first',
+  guestUrl,
+}: BannerRenderProps): Promise<string> {
+  const width = 1600;
+  const height = 2400;
+  const palette = resolvePalette(config);
+  const layout = normalizeBannerLayout(config);
+  const template = config.template;
+  const dark = isDarkTemplate(template);
+  const resolvedUrl = guestUrl || buildPublicEventUrl(slug);
+  const shortUrl = formatShortEventUrl(slug);
+
+  const midBg =
+    template === 'royal_purple_gold'
+      ? '#31194A'
+      : template === 'midnight'
+        ? '#2d2539'
+        : palette.primary;
+  const primaryTextTone = dark ? '#F8F5EF' : palette.text;
+  const secondaryTone =
+    template === 'royal_purple_gold' || dark ? '#C8A45D' : palette.accent;
+  const mutedTone = dark ? '#D7CCE3' : palette.accent;
+  const ruleColor =
+    template === 'royal_purple_gold' || dark || template === 'temple'
+      ? '#C8A45D'
+      : palette.border;
+
+  const baseHeroFont = getHeroFontStackCanvas(config.font_style);
+  const heroSize = Math.round(baseHeroFont.sizePx * layout.titleScale);
+  const heroText = baseHeroFont.uppercase
+    ? (title || 'Celebration').toUpperCase()
+    : title || 'Celebration';
+  const kickerText = (config.kicker || '').trim();
+  const instructionText = config.instruction?.trim() || 'Scan here, get your photos';
+  const labelText = (config.event_label || functionType || 'Celebration').trim().toUpperCase();
+  const taglineText = config.tagline?.trim() || 'Capture · Cherish · Relive';
+  const sublineText = config.footer_subline?.trim() || 'Your moments, gathered in one place';
+
+  const qrCardSize = Math.round(560 * layout.qrScale);
+  const qrPad = Math.max(24, Math.round(46 * layout.qrScale));
+  const qrCenterX = width / 2 + layout.qrOffsetX;
+  const qrCenterY = 1100 + layout.qrOffsetY;
+  const qrCardX = Math.round(qrCenterX - qrCardSize / 2);
+  const qrCardY = Math.round(qrCenterY - qrCardSize / 2);
+  const innerQrSize = Math.max(120, qrCardSize - qrPad * 2);
+  const qrCaptionY = qrCardY + qrCardSize + 52;
+  const qrBlockBottom = config.show_short_url ? qrCaptionY + 58 : qrCaptionY + 18;
+
+  const qrBlob = await generateQrBlob(resolvedUrl, 'svg', innerQrSize, 0);
+  const qrRawSvg = await qrBlob.text();
+  const embeddedQr = normalizeEmbeddedQrSvg(
+    qrRawSvg,
+    qrCardX + qrPad,
+    qrCardY + qrPad,
+    innerQrSize
+  );
+
+  const elements: string[] = [];
+
+  // Frame
+  if (template === 'royal_purple_gold') {
+    const gold = palette.accent || '#C8A45D';
+    elements.push(
+      `<rect x="72" y="72" width="${width - 144}" height="${height - 144}" fill="none" stroke="${escapeXml(gold)}" stroke-width="4" />`,
+      `<rect x="98" y="98" width="${width - 196}" height="${height - 196}" fill="none" stroke="${escapeXml(gold)}" stroke-width="1.8" />`
+    );
+  } else if (template === 'temple') {
+    elements.push(
+      `<rect x="42" y="42" width="${width - 84}" height="${height - 84}" fill="none" stroke="${escapeXml(palette.primary)}" stroke-width="28" />`,
+      `<rect x="80" y="80" width="${width - 160}" height="${height - 160}" fill="none" stroke="${escapeXml(palette.accent)}" stroke-width="6" />`,
+      `<path d="M 140 2200 L 140 520 C 140 240 500 140 800 130 C 1100 140 1460 240 1460 520 L 1460 2200 Z" fill="none" stroke="${escapeXml(palette.accent)}" stroke-width="4" />`
+    );
+  } else if (template === 'modern') {
+    elements.push(
+      `<rect x="96" y="96" width="${width - 192}" height="${height - 192}" fill="none" stroke="${escapeXml(palette.border)}" stroke-width="4" />`
+    );
+  } else {
+    elements.push(
+      `<rect x="88" y="88" width="${width - 176}" height="${height - 176}" fill="none" stroke="${escapeXml(palette.border)}" stroke-width="3" />`
+    );
+    if (template === 'midnight' || template === 'ivory') {
+      elements.push(
+        `<rect x="110" y="110" width="${width - 220}" height="${height - 220}" fill="none" stroke="${escapeXml(palette.border)}" stroke-width="1.5" />`
+      );
+    }
+  }
+
+  let topStartY = 230;
+  if (template === 'ivory') {
+    const monogram = escapeXml(deriveMonogram(title));
+    elements.push(
+      `<circle cx="800" cy="220" r="54" fill="none" stroke="${escapeXml(palette.border)}" stroke-width="3" />`,
+      `<text x="800" y="232" text-anchor="middle" font-family="Newsreader, Georgia, serif" font-size="40" font-weight="500" fill="${escapeXml(palette.accent)}">${monogram}</text>`
+    );
+    topStartY = 320;
+  }
+
+  const pushRule = (y: number) => {
+    elements.push(
+      `<line x1="620" y1="${y}" x2="980" y2="${y}" stroke="${escapeXml(ruleColor)}" stroke-width="3" />`
+    );
+  };
+  const pushHeroTitle = (y: number): number => {
+    elements.push(
+      `<text x="800" y="${y}" text-anchor="middle" font-family="${escapeXml(baseHeroFont.family)}" font-weight="${escapeXml(baseHeroFont.weight)}" font-size="${heroSize}" fill="${escapeXml(primaryTextTone)}">${escapeXml(heroText)}</text>`
+    );
+    return y + Math.round(heroSize * 1.02);
+  };
+  const pushInstruction = (y: number, sizePx = 78): number => {
+    elements.push(
+      `<text x="800" y="${y}" text-anchor="middle" font-family="Newsreader, Georgia, serif" font-style="italic" font-size="${sizePx}" fill="${escapeXml(primaryTextTone)}">${escapeXml(instructionText)}</text>`
+    );
+    return y + Math.round(sizePx * 1.15);
+  };
+  const pushCustomLines = (startY: number, compact: boolean) => {
+    const fontSize = compact || layout.customLines.length >= 3 ? 25 : 28;
+    const step = compact || layout.customLines.length >= 3 ? 34 : 38;
+    let y = startY;
+    for (const line of layout.customLines) {
+      if (y > 2248) break;
+      elements.push(
+        `<text x="800" y="${y}" text-anchor="middle" font-family="DM Sans, sans-serif" font-weight="500" font-size="${fontSize}" fill="${escapeXml(mutedTone)}">${escapeXml(line)}</text>`
+      );
+      y += step;
+    }
+  };
+
+  if (textOrder === 'names_first') {
+    let y = topStartY;
+    if (kickerText) {
+      elements.push(
+        `<text x="800" y="${y}" text-anchor="middle" font-family="DM Sans, sans-serif" font-weight="600" font-size="26" letter-spacing="4" fill="${escapeXml(secondaryTone)}">${escapeXml(kickerText.toUpperCase())}</text>`
+      );
+      y += 118;
+    } else {
+      y += 80;
+    }
+    const afterTitle = pushHeroTitle(y);
+    elements.push(
+      `<text x="800" y="${afterTitle + 10}" text-anchor="middle" font-family="DM Sans, sans-serif" font-weight="600" font-size="28" letter-spacing="4" fill="${escapeXml(secondaryTone)}">${escapeXml(labelText)}</text>`
+    );
+    pushRule(afterTitle + 54);
+  } else if (textOrder === 'event_first') {
+    let y = topStartY;
+    elements.push(
+      `<text x="800" y="${y}" text-anchor="middle" font-family="DM Sans, sans-serif" font-weight="600" font-size="30" letter-spacing="4" fill="${escapeXml(secondaryTone)}">${escapeXml(labelText)}</text>`
+    );
+    y += 48;
+    if (kickerText) {
+      elements.push(
+        `<text x="800" y="${y}" text-anchor="middle" font-family="DM Sans, sans-serif" font-weight="500" font-size="26" fill="${escapeXml(mutedTone)}">${escapeXml(kickerText)}</text>`
+      );
+      y += 112;
+    } else {
+      y += 84;
+    }
+    const afterTitle = pushHeroTitle(y);
+    pushRule(afterTitle + 14);
+  } else if (textOrder === 'welcome_first') {
+    let y = topStartY;
+    elements.push(
+      `<text x="800" y="${y}" text-anchor="middle" font-family="Newsreader, Georgia, serif" font-weight="500" font-size="44" fill="${escapeXml(secondaryTone)}">${escapeXml(taglineText)}</text>`
+    );
+    y += 52;
+    elements.push(
+      `<text x="800" y="${y}" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="28" fill="${escapeXml(mutedTone)}">${escapeXml(sublineText)}</text>`
+    );
+    y += 130;
+    const afterTitle = pushHeroTitle(y);
+    pushRule(afterTitle + 12);
+  } else {
+    let y = topStartY;
+    if (kickerText) {
+      elements.push(
+        `<text x="800" y="${y}" text-anchor="middle" font-family="DM Sans, sans-serif" font-weight="600" font-size="26" letter-spacing="4" fill="${escapeXml(secondaryTone)}">${escapeXml(kickerText.toUpperCase())}</text>`
+      );
+      y += 108;
+    } else {
+      y += 72;
+    }
+    pushInstruction(y, 82);
+  }
+
+  const customBlockHeight = layout.customLines.length > 0 ? layout.customLines.length * 38 + 30 : 0;
+  const bottomStartY = Math.min(
+    Math.max(1660, qrBlockBottom + 86),
+    Math.max(1660, 2230 - customBlockHeight - 280)
+  );
+  const compactBottom = bottomStartY > 1760 || layout.customLines.length >= 3;
+
+  if (textOrder === 'names_first' || textOrder === 'event_first') {
+    const afterInst = pushInstruction(bottomStartY, compactBottom ? 64 : 72);
+    pushRule(afterInst + 18);
+    const tagY = afterInst + (compactBottom ? 76 : 94);
+    const subY = afterInst + (compactBottom ? 120 : 150);
+    elements.push(
+      `<text x="800" y="${tagY}" text-anchor="middle" font-family="Newsreader, Georgia, serif" font-size="${compactBottom ? 36 : 42}" fill="${escapeXml(primaryTextTone)}">${escapeXml(taglineText)}</text>`,
+      `<text x="800" y="${subY}" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="${compactBottom ? 25 : 28}" fill="${escapeXml(mutedTone)}">${escapeXml(sublineText)}</text>`
+    );
+    pushCustomLines(subY + (compactBottom ? 44 : 54), compactBottom);
+  } else if (textOrder === 'welcome_first') {
+    const afterInst = pushInstruction(bottomStartY, compactBottom ? 64 : 72);
+    pushRule(afterInst + 22);
+    let y = afterInst + (compactBottom ? 76 : 94);
+    elements.push(
+      `<text x="800" y="${y}" text-anchor="middle" font-family="DM Sans, sans-serif" font-weight="600" font-size="${compactBottom ? 26 : 30}" letter-spacing="4" fill="${escapeXml(secondaryTone)}">${escapeXml(labelText)}</text>`
+    );
+    if (kickerText) {
+      y += compactBottom ? 42 : 54;
+      elements.push(
+        `<text x="800" y="${y}" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="${compactBottom ? 25 : 28}" fill="${escapeXml(mutedTone)}">${escapeXml(kickerText)}</text>`
+      );
+    }
+    pushCustomLines(y + (compactBottom ? 44 : 54), compactBottom);
+  } else {
+    const afterTitle = pushHeroTitle(bottomStartY + 10);
+    const tagY = afterTitle + (compactBottom ? 104 : 132);
+    const subY = tagY + (compactBottom ? 44 : 56);
+    elements.push(
+      `<text x="800" y="${afterTitle + 12}" text-anchor="middle" font-family="DM Sans, sans-serif" font-weight="600" font-size="28" letter-spacing="4" fill="${escapeXml(secondaryTone)}">${escapeXml(labelText)}</text>`
+    );
+    pushRule(afterTitle + (compactBottom ? 44 : 58));
+    elements.push(
+      `<text x="800" y="${tagY}" text-anchor="middle" font-family="Newsreader, Georgia, serif" font-size="${compactBottom ? 36 : 42}" fill="${escapeXml(primaryTextTone)}">${escapeXml(taglineText)}</text>`,
+      `<text x="800" y="${subY}" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="${compactBottom ? 25 : 28}" fill="${escapeXml(mutedTone)}">${escapeXml(sublineText)}</text>`
+    );
+    pushCustomLines(subY + (compactBottom ? 42 : 52), compactBottom);
+  }
+
+  // White QR card drawn last so quiet zone is never occluded
+  const qrBorderColor = dark ? '#C8A45D' : palette.border;
+  const qrRadius = Math.round(28 * layout.qrScale);
+  elements.push(
+    `<rect x="${qrCardX}" y="${qrCardY}" width="${qrCardSize}" height="${qrCardSize}" rx="${qrRadius}" ry="${qrRadius}" fill="#FFFFFF" stroke="${escapeXml(qrBorderColor)}" stroke-width="3" />`,
+    embeddedQr,
+    `<text x="${qrCenterX}" y="${qrCaptionY}" text-anchor="middle" font-family="DM Sans, sans-serif" font-weight="600" font-size="24" letter-spacing="3" fill="${escapeXml(mutedTone)}">SCAN WITH CAMERA OR GOOGLE LENS</text>`
+  );
+  if (config.show_short_url) {
+    elements.push(
+      `<text x="${qrCenterX}" y="${qrCaptionY + 44}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-weight="500" font-size="26" fill="${escapeXml(primaryTextTone)}">${escapeXml(shortUrl)}</text>`
+    );
+  }
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="${escapeXml(palette.background)}" />
+      <stop offset="50%" stop-color="${escapeXml(midBg)}" />
+      <stop offset="100%" stop-color="${escapeXml(palette.background)}" />
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="${width}" height="${height}" fill="url(#bgGrad)" />
+  ${elements.join('\n  ')}
+</svg>`;
 }
 
 export async function exportBannerPng(props: BannerRenderProps): Promise<void> {
@@ -796,13 +1211,33 @@ export async function exportBannerPng(props: BannerRenderProps): Promise<void> {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export async function exportQrSvg(slug: string, guestUrl?: string): Promise<void> {
+export async function exportQrSvg(
+  slug: string,
+  guestUrl?: string,
+  config?: BannerConfigWithLayout
+): Promise<void> {
   const url = guestUrl || buildPublicEventUrl(slug);
-  const svgBlob = await generateQrBlob(url, 'svg', 1024, 48);
+  const qrScale = config ? normalizeBannerLayout(config).qrScale : 1;
+  const svgSize = Math.round(1024 * qrScale);
+  const svgMargin = Math.max(24, Math.round(48 * qrScale));
+  const svgBlob = await generateQrBlob(url, 'svg', svgSize, svgMargin);
   const objUrl = URL.createObjectURL(svgBlob);
   const link = document.createElement('a');
   link.href = objUrl;
   link.download = `snapsphere-qr-${slug}.svg`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objUrl), 1000);
+}
+
+export async function exportBannerSvg(props: BannerRenderProps): Promise<void> {
+  const svgMarkup = await renderBannerSvg(props);
+  const blob = new Blob([svgMarkup], { type: 'image/svg+xml;charset=utf-8' });
+  const objUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = objUrl;
+  link.download = `snapsphere-banner-${props.slug}.svg`;
   document.body.appendChild(link);
   link.click();
   link.remove();
@@ -854,6 +1289,7 @@ export const BannerCanvas = forwardRef<BannerCanvasHandle, BannerRenderProps>(
     const resolvedUrl = guestUrl || buildPublicEventUrl(slug);
     const shortUrl = formatShortEventUrl(slug);
     const palette = useMemo(() => resolvePalette(config), [config]);
+    const layout = useMemo(() => normalizeBannerLayout(config), [config]);
     const template = config.template;
     const dark = isDarkTemplate(template);
     const heroFont = getHeroFontFamily(config.font_style);
@@ -864,7 +1300,9 @@ export const BannerCanvas = forwardRef<BannerCanvasHandle, BannerRenderProps>(
       () => ({
         exportPng: () =>
           exportBannerPng({ title, slug, functionType, config, textOrder, guestUrl: resolvedUrl }),
-        exportQrSvg: () => exportQrSvg(slug, resolvedUrl),
+        exportQrSvg: () => exportQrSvg(slug, resolvedUrl, config),
+        exportBannerSvg: () =>
+          exportBannerSvg({ title, slug, functionType, config, textOrder, guestUrl: resolvedUrl }),
         exportClientPdf: (paperSize) =>
           exportBannerPdfClientFallback(
             { title, slug, functionType, config, textOrder, guestUrl: resolvedUrl },
@@ -900,6 +1338,15 @@ export const BannerCanvas = forwardRef<BannerCanvasHandle, BannerRenderProps>(
     const taglineText = config.tagline?.trim() || 'Capture · Cherish · Relive';
     const sublineText = config.footer_subline?.trim() || 'Your moments, gathered in one place';
 
+    const baseHeroCqw =
+      config.font_style === 'script'
+        ? 8.5
+        : config.font_style === 'modern'
+          ? 5.5
+          : config.font_style === 'classic'
+            ? 5.625
+            : 6.375;
+
     const heroTitleEl = (
       <p
         className={cn(
@@ -909,12 +1356,7 @@ export const BannerCanvas = forwardRef<BannerCanvasHandle, BannerRenderProps>(
         style={{
           fontFamily: heroFont,
           color: primaryText,
-          fontSize:
-            config.font_style === 'script'
-              ? '9.0cqw'
-              : config.font_style === 'modern'
-                ? '5.9cqw'
-                : '6.4cqw',
+          fontSize: `${(baseHeroCqw * layout.titleScale).toFixed(3)}cqw`,
           fontWeight: config.font_style === 'modern' ? 600 : 500,
           maxWidth: '82cqw',
         }}
@@ -922,6 +1364,34 @@ export const BannerCanvas = forwardRef<BannerCanvasHandle, BannerRenderProps>(
         {title || 'Celebration'}
       </p>
     );
+
+    const customLinesEl =
+      layout.customLines.length > 0 ? (
+        <div
+          className="mt-[1.4cqw] flex flex-col items-center gap-[0.45cqw]"
+          style={{ maxWidth: '78cqw' }}
+        >
+          {layout.customLines.map((line, index) => (
+            <p
+              key={`${index}-${line}`}
+              className="truncate font-medium leading-[1.28]"
+              style={{
+                color: mutedText,
+                fontSize: layout.customLines.length >= 3 ? '1.65cqw' : '1.85cqw',
+                maxWidth: '78cqw',
+              }}
+            >
+              {line}
+            </p>
+          ))}
+        </div>
+      ) : null;
+
+    const qrInnerCqw = (29.25 * layout.qrScale).toFixed(3);
+    const qrPadCqw = Math.max(1.5, 2.875 * layout.qrScale).toFixed(3);
+    const qrRadiusCqw = (1.75 * layout.qrScale).toFixed(3);
+    const qrShiftX = (layout.qrOffsetX / 16).toFixed(3);
+    const qrShiftY = (layout.qrOffsetY / 16).toFixed(3);
 
     const instructionEl = (sizeCqw = 5.1) => (
       <p
@@ -1159,15 +1629,22 @@ export const BannerCanvas = forwardRef<BannerCanvasHandle, BannerRenderProps>(
             )}
           </div>
 
-          {/* Center Pure White QR Quiet Zone (zero decoration inside) */}
-          <div className="flex flex-col items-center">
+          {/* Center Pure White QR Quiet Zone (dead-center default, zero decoration inside) */}
+          <div
+            className="relative z-20 flex flex-col items-center transition-transform duration-150 ease-out"
+            style={{
+              transform: `translate(${qrShiftX}cqw, ${qrShiftY}cqw)`,
+            }}
+          >
             <div
-              className="rounded-[2.2cqw] border bg-[#FFFFFF] p-[3.2cqw] shadow-xs"
+              className="border bg-[#FFFFFF] shadow-xs"
               style={{
                 borderColor: dark ? '#C8A45D' : palette.border,
+                padding: `${qrPadCqw}cqw`,
+                borderRadius: `${qrRadiusCqw}cqw`,
               }}
             >
-              <div className="h-[29.5cqw] w-[29.5cqw]">
+              <div style={{ width: `${qrInnerCqw}cqw`, height: `${qrInnerCqw}cqw` }}>
                 <QRCodeSVG
                   value={resolvedUrl}
                   size={256}
@@ -1216,6 +1693,7 @@ export const BannerCanvas = forwardRef<BannerCanvasHandle, BannerRenderProps>(
                 >
                   {sublineText}
                 </p>
+                {customLinesEl}
               </>
             )}
 
@@ -1234,6 +1712,7 @@ export const BannerCanvas = forwardRef<BannerCanvasHandle, BannerRenderProps>(
                     {config.kicker}
                   </p>
                 )}
+                {customLinesEl}
               </>
             )}
 
@@ -1256,6 +1735,7 @@ export const BannerCanvas = forwardRef<BannerCanvasHandle, BannerRenderProps>(
                 <p className="mt-[0.8cqw]" style={{ color: mutedText, fontSize: '2.1cqw' }}>
                   {sublineText}
                 </p>
+                {customLinesEl}
               </>
             )}
           </div>

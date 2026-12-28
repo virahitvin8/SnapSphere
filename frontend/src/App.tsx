@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
 import { OtaUpdateBanner } from './components/OtaUpdateBanner';
+import { SnapSphereSplash } from './components/SnapSphereSplash';
 import { AuthProvider, ToastProvider } from './components/ui';
 import { ArchiveImportPage } from './pages/ArchiveImportPage';
 import { BannerStudioPage } from './pages/BannerStudioPage';
@@ -16,22 +17,25 @@ import { StorageBackupPage } from './pages/StorageBackupPage';
 
 function StudioRoutes() {
   return (
-    <AppShell>
-      <Routes>
-        <Route path="/" element={<OverviewPage />} />
-        <Route path="/host" element={<OverviewPage />} />
-        <Route path="/events/new" element={<CreateEventPage />} />
-        <Route path="/banner" element={<BannerStudioPage />} />
-        <Route path="/qr" element={<QrSharingPage />} />
-        <Route path="/upload" element={<PhotographerUploadPage />} />
-        <Route path="/photographer" element={<PhotographerUploadPage />} />
-        <Route path="/archive/import" element={<ArchiveImportPage />} />
-        <Route path="/processing" element={<ProcessingPage />} />
-        <Route path="/storage" element={<StorageBackupPage />} />
-        <Route path="/storage/drive-callback" element={<StorageBackupPage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </AppShell>
+    <>
+      <SnapSphereSplash />
+      <AppShell>
+        <Routes>
+          <Route path="/" element={<OverviewPage />} />
+          <Route path="/host" element={<OverviewPage />} />
+          <Route path="/events/new" element={<CreateEventPage />} />
+          <Route path="/banner" element={<BannerStudioPage />} />
+          <Route path="/qr" element={<QrSharingPage />} />
+          <Route path="/upload" element={<PhotographerUploadPage />} />
+          <Route path="/photographer" element={<PhotographerUploadPage />} />
+          <Route path="/archive/import" element={<ArchiveImportPage />} />
+          <Route path="/processing" element={<ProcessingPage />} />
+          <Route path="/storage" element={<StorageBackupPage />} />
+          <Route path="/storage/drive-callback" element={<StorageBackupPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </AppShell>
+    </>
   );
 }
 

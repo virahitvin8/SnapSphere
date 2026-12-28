@@ -1,13 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
   Bell,
   Check,
+  Crosshair,
   Download,
   ExternalLink,
   FileCode2,
   FileText,
+  Minus,
   Palette,
+  Plus,
   QrCode,
   RotateCcw,
   Save,
@@ -21,7 +28,6 @@ import {
   BANNER_TEMPLATES,
   DEFAULT_BANNER_TEMPLATE,
   DEFAULT_GUEST_PAGE_CONFIG,
-  type BannerConfig,
   type BannerFontStyle,
   type BannerPaperSize,
   type BannerTemplate,
@@ -30,10 +36,14 @@ import {
   type GuestTextOrder,
 } from '../types/snapsphere';
 import {
+  BANNER_LAYOUT_LIMITS,
   BANNER_TEMPLATE_META,
   BannerCanvas,
   type BannerCanvasHandle,
+  type BannerConfigWithLayout,
   GUEST_BACKGROUND_PRESETS,
+  hasCustomBannerLayout,
+  normalizeBannerLayout,
   PAPER_SIZE_DIMENSIONS_MM,
   TEXT_ORDER_OPTIONS,
 } from '../components/BannerCanvas';
@@ -68,16 +78,32 @@ const FONT_STYLE_OPTIONS: Array<{
   { id: 'classic', name: 'Engraved Capitals', sample: 'SMALL CAPS', family: "'Newsreader', Georgia, serif" },
 ];
 
+const QUICK_EVENT_PRESETS: Array<{
+  id: string;
+  chip: string;
+  eventLabel: string;
+  tagline: string;
+}> = [
+  { id: 'wedding', chip: 'Wedding', eventLabel: 'Wedding Ceremony', tagline: 'Capture · Cherish · Relive' },
+  { id: 'reception', chip: 'Reception', eventLabel: 'Wedding Reception', tagline: 'An evening of joy & memories' },
+  { id: 'haldi', chip: 'Haldi', eventLabel: 'Haldi Ceremony', tagline: 'Sunshine, laughter & golden moments' },
+  { id: 'engagement', chip: 'Engagement', eventLabel: 'Engagement Celebration', tagline: 'The beginning of forever' },
+  { id: 'baby_shower', chip: 'Baby Shower', eventLabel: 'Baby Shower', tagline: 'Celebrating a sweet new arrival' },
+  { id: 'birthday', chip: 'Birthday', eventLabel: 'Birthday Celebration', tagline: 'Cheers to another bright year' },
+  { id: 'anniversary', chip: 'Anniversary', eventLabel: 'Anniversary', tagline: 'Honoring the years together' },
+  { id: 'remembrance', chip: 'Remembrance', eventLabel: 'In Loving Memory', tagline: 'Remembering a life cherished forever' },
+];
+
 function buildInitialBannerConfig(
-  raw?: Partial<BannerConfig> | null,
+  raw?: Partial<BannerConfigWithLayout> | null,
   fallbackLabel = 'Celebration'
-): BannerConfig {
+): BannerConfigWithLayout {
   const template: BannerTemplate =
     raw?.template && BANNER_TEMPLATES.includes(raw.template)
       ? raw.template
       : DEFAULT_BANNER_TEMPLATE;
   const defaultPalette = BANNER_DEFAULT_PALETTES[template];
-  return {
+  const base: BannerConfigWithLayout = {
     template,
     palette: {
       background: raw?.palette?.background || defaultPalette.background,
@@ -94,6 +120,22 @@ function buildInitialBannerConfig(
     kicker: raw?.kicker ?? 'Moments gathered in one place',
     footer_subline: raw?.footer_subline ?? 'Your moments, gathered in one place',
     paper_size: raw?.paper_size || 'A3',
+    qr_scale: raw?.qr_scale ?? 1,
+    qr_offset_x: raw?.qr_offset_x ?? 0,
+    qr_offset_y: raw?.qr_offset_y ?? 0,
+    title_scale: raw?.title_scale ?? 1,
+    custom_lines: Array.isArray(raw?.custom_lines)
+      ? raw.custom_lines.slice(0, BANNER_LAYOUT_LIMITS.maxCustomLines)
+      : [],
+  };
+  const layout = normalizeBannerLayout(base);
+  return {
+    ...base,
+    qr_scale: layout.qrScale,
+    qr_offset_x: layout.qrOffsetX,
+    qr_offset_y: layout.qrOffsetY,
+    title_scale: layout.titleScale,
+    custom_lines: layout.customLines,
   };
 }
 
@@ -136,14 +178,14 @@ export function BannerStudioPage() {
   const [activeTab, setActiveTab] = useState<StudioTab>('templates');
   const [previewMode, setPreviewMode] = useState<PreviewMode>('banner');
   const [title, setTitle] = useState('Bhargav & Divya');
-  const [config, setConfig] = useState<BannerConfig>(() =>
+  const [config, setConfig] = useState<BannerConfigWithLayout>(() =>
     buildInitialBannerConfig(null, 'Wedding Reception')
   );
   const [guestConfig, setGuestConfig] = useState<GuestPageConfig>(() =>
     buildInitialGuestConfig(null)
   );
   const [saving, setSaving] = useState(false);
-  const [exporting, setExporting] = useState<'png' | 'pdf' | 'svg' | null>(null);
+  const [exporting, setExporting] = useState<'png' | 'pdf' | 'svg' | 'poster_svg' | null>(null);
   const [dirty, setDirty] = useState(false);
 
   useEffect(() => {
@@ -161,10 +203,85 @@ export function BannerStudioPage() {
 
   const effectiveSlug = selectedEvent?.slug || 'demo-preview';
   const liveGuestUrl = useMemo(() => buildPublicEventUrl(effectiveSlug), [effectiveSlug]);
+  const layoutState = useMemo(() => normalizeBannerLayout(config), [config]);
+  const customLineInputs = config.custom_lines ?? [];
 
-  function updateConfig(patch: Partial<BannerConfig>) {
+  function updateConfig(patch: Partial<BannerConfigWithLayout>) {
     setConfig((prev) => ({ ...prev, ...patch }));
     setDirty(true);
+  }
+
+  function stepQrScale(delta: number) {
+    const next = Number(
+      Math.min(
+        BANNER_LAYOUT_LIMITS.qrScaleMax,
+        Math.max(BANNER_LAYOUT_LIMITS.qrScaleMin, layoutState.qrScale + delta)
+      ).toFixed(2)
+    );
+    updateConfig({ qr_scale: next });
+    setPreviewMode('banner');
+  }
+
+  function stepQrOffset(axis: 'x' | 'y', delta: number) {
+    if (axis === 'x') {
+      const next = Math.round(
+        Math.min(
+          BANNER_LAYOUT_LIMITS.qrOffsetMax,
+          Math.max(BANNER_LAYOUT_LIMITS.qrOffsetMin, layoutState.qrOffsetX + delta)
+        )
+      );
+      updateConfig({ qr_offset_x: next });
+    } else {
+      const next = Math.round(
+        Math.min(
+          BANNER_LAYOUT_LIMITS.qrOffsetMax,
+          Math.max(BANNER_LAYOUT_LIMITS.qrOffsetMin, layoutState.qrOffsetY + delta)
+        )
+      );
+      updateConfig({ qr_offset_y: next });
+    }
+    setPreviewMode('banner');
+  }
+
+  function centerQr() {
+    updateConfig({ qr_offset_x: 0, qr_offset_y: 0 });
+    setPreviewMode('banner');
+  }
+
+  function stepTitleScale(delta: number) {
+    const next = Number(
+      Math.min(
+        BANNER_LAYOUT_LIMITS.titleScaleMax,
+        Math.max(BANNER_LAYOUT_LIMITS.titleScaleMin, layoutState.titleScale + delta)
+      ).toFixed(2)
+    );
+    updateConfig({ title_scale: next });
+    setPreviewMode('banner');
+  }
+
+  function addCustomLine() {
+    if (customLineInputs.length >= BANNER_LAYOUT_LIMITS.maxCustomLines) return;
+    updateConfig({ custom_lines: [...customLineInputs, ''] });
+    setPreviewMode('banner');
+  }
+
+  function updateCustomLine(index: number, value: string) {
+    const next = customLineInputs.map((line, i) => (i === index ? value : line));
+    updateConfig({ custom_lines: next });
+    setPreviewMode('banner');
+  }
+
+  function removeCustomLine(index: number) {
+    const next = customLineInputs.filter((_, i) => i !== index);
+    updateConfig({ custom_lines: next });
+    setPreviewMode('banner');
+  }
+
+  function applyQuickPreset(preset: (typeof QUICK_EVENT_PRESETS)[number]) {
+    updateConfig({
+      event_label: preset.eventLabel,
+      tagline: preset.tagline,
+    });
   }
 
   function updateGuestConfig(patch: Partial<GuestPageConfig>) {
@@ -202,14 +319,35 @@ export function BannerStudioPage() {
       navigate('/events/new');
       return false;
     }
+    const normalized = normalizeBannerLayout(config);
+    const payloadBanner: BannerConfigWithLayout = {
+      ...config,
+      qr_scale: normalized.qrScale,
+      qr_offset_x: normalized.qrOffsetX,
+      qr_offset_y: normalized.qrOffsetY,
+      title_scale: normalized.titleScale,
+      custom_lines: normalized.customLines,
+    };
     setSaving(true);
     try {
       const res = await api.updateEvent(selectedEvent.id, {
         title: title.trim() || selectedEvent.title,
-        banner_config_json: config,
+        banner_config_json: payloadBanner,
         guest_page_config_json: guestConfig,
       });
-      upsertEventInList(res.event);
+      const returnedBanner = res.event.banner_config_json as BannerConfigWithLayout;
+      const mergedBanner: BannerConfigWithLayout = {
+        ...returnedBanner,
+        qr_scale: returnedBanner.qr_scale ?? payloadBanner.qr_scale,
+        qr_offset_x: returnedBanner.qr_offset_x ?? payloadBanner.qr_offset_x,
+        qr_offset_y: returnedBanner.qr_offset_y ?? payloadBanner.qr_offset_y,
+        title_scale: returnedBanner.title_scale ?? payloadBanner.title_scale,
+        custom_lines:
+          returnedBanner.custom_lines !== undefined
+            ? returnedBanner.custom_lines
+            : payloadBanner.custom_lines,
+      };
+      upsertEventInList({ ...res.event, banner_config_json: mergedBanner });
       setDirty(false);
       toast.success('Studio design saved', `Updated banner and guest page for ${res.event.title}.`);
       return true;
@@ -246,9 +384,29 @@ export function BannerStudioPage() {
     }
   }
 
+  async function handleExportPosterSvg() {
+    setExporting('poster_svg');
+    try {
+      await bannerRef.current?.exportBannerSvg();
+      toast.success('Poster SVG exported', 'Full 2:3 vector poster with QR layout saved.');
+    } catch (err) {
+      toast.error('Poster SVG failed', err instanceof Error ? err.message : 'SVG export error.');
+    } finally {
+      setExporting(null);
+    }
+  }
+
   async function handleExportPdf() {
     setExporting('pdf');
     try {
+      if (hasCustomBannerLayout(config)) {
+        await bannerRef.current?.exportClientPdf(config.paper_size ?? 'A3');
+        toast.success(
+          'Print PDF exported',
+          `Generated ${config.paper_size ?? 'A3'} PDF matching your custom QR layout.`
+        );
+        return;
+      }
       if (selectedEvent && isAuthenticated) {
         if (dirty) {
           await handleSaveDesign();
@@ -380,6 +538,244 @@ export function BannerStudioPage() {
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         {/* Left: Controls Panel */}
         <Panel className="xl:col-span-7">
+          {/* Quick Customize Toolbar — Always Visible, No Subtab Hunting */}
+          <div className="mb-6 rounded-[12px] border border-[#E0D6EA] bg-[#F8F5EF] p-4 sm:p-5">
+            <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-serif-studio text-[19px] font-medium leading-tight text-[#241238]">
+                  Quick Customize
+                </h2>
+                <p className="mt-0.5 text-[13px] text-[#594B69]">
+                  Tap + or − to resize the QR, nudge its position, scale names, or add extra lines.
+                </p>
+              </div>
+              {hasCustomBannerLayout(config) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    updateConfig({
+                      qr_scale: 1,
+                      qr_offset_x: 0,
+                      qr_offset_y: 0,
+                      title_scale: 1,
+                      custom_lines: [],
+                    });
+                    setPreviewMode('banner');
+                  }}
+                  className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-[8px] border border-[#C9BBD8] bg-white px-2.5 py-1 text-[12px] font-medium text-[#241238] hover:border-[#513078] hover:bg-[#F2ECF8]"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Reset layout</span>
+                </button>
+              )}
+            </div>
+
+            {/* One-tap Quick Event Presets */}
+            <div className="mb-4">
+              <p className="mb-2 text-[12px] font-semibold uppercase tracking-[0.06em] text-[#594B69]">
+                Quick event presets
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {QUICK_EVENT_PRESETS.map((preset) => {
+                  const active =
+                    config.event_label.trim().toLowerCase() === preset.eventLabel.toLowerCase();
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => applyQuickPreset(preset)}
+                      aria-pressed={active}
+                      className={cn(
+                        'min-h-[36px] cursor-pointer rounded-full border px-3 py-1 text-[12px] font-medium transition-colors',
+                        active
+                          ? 'border-[#513078] bg-[#513078] text-white'
+                          : 'border-[#C9BBD8] bg-white text-[#241238] hover:border-[#513078] hover:bg-[#E9E0F1]'
+                      )}
+                    >
+                      {preset.chip}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* + / - Stepper Controls Row */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {/* QR Size */}
+              <div className="rounded-[8px] border border-[#E0D6EA] bg-white p-3">
+                <span className="block text-[12px] font-semibold text-[#241238]">QR Size</span>
+                <div className="mt-2 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    aria-label="Decrease QR size"
+                    disabled={layoutState.qrScale <= BANNER_LAYOUT_LIMITS.qrScaleMin}
+                    onClick={() => stepQrScale(-BANNER_LAYOUT_LIMITS.qrScaleStep)}
+                    className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-[8px] border border-[#C9BBD8] bg-[#F8F5EF] text-[#241238] hover:border-[#513078] hover:bg-[#E9E0F1] disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    <Minus className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  <span className="font-mono-studio text-[14px] font-semibold text-[#241238]">
+                    {Math.round(layoutState.qrScale * 100)}%
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Increase QR size"
+                    disabled={layoutState.qrScale >= BANNER_LAYOUT_LIMITS.qrScaleMax}
+                    onClick={() => stepQrScale(BANNER_LAYOUT_LIMITS.qrScaleStep)}
+                    className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-[8px] border border-[#C9BBD8] bg-[#F8F5EF] text-[#241238] hover:border-[#513078] hover:bg-[#E9E0F1] disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Names Size */}
+              <div className="rounded-[8px] border border-[#E0D6EA] bg-white p-3">
+                <span className="block text-[12px] font-semibold text-[#241238]">Names Size</span>
+                <div className="mt-2 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    aria-label="Decrease names size"
+                    disabled={layoutState.titleScale <= BANNER_LAYOUT_LIMITS.titleScaleMin}
+                    onClick={() => stepTitleScale(-BANNER_LAYOUT_LIMITS.titleScaleStep)}
+                    className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-[8px] border border-[#C9BBD8] bg-[#F8F5EF] text-[#241238] hover:border-[#513078] hover:bg-[#E9E0F1] disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    <Minus className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  <span className="font-mono-studio text-[14px] font-semibold text-[#241238]">
+                    {Math.round(layoutState.titleScale * 100)}%
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Increase names size"
+                    disabled={layoutState.titleScale >= BANNER_LAYOUT_LIMITS.titleScaleMax}
+                    onClick={() => stepTitleScale(BANNER_LAYOUT_LIMITS.titleScaleStep)}
+                    className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-[8px] border border-[#C9BBD8] bg-[#F8F5EF] text-[#241238] hover:border-[#513078] hover:bg-[#E9E0F1] disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+
+              {/* QR Position */}
+              <div className="rounded-[8px] border border-[#E0D6EA] bg-white p-3 sm:col-span-2">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[12px] font-semibold text-[#241238]">QR Position</span>
+                  <button
+                    type="button"
+                    onClick={centerQr}
+                    className="inline-flex min-h-[26px] cursor-pointer items-center gap-1 rounded-[6px] border border-[#C8A45D] bg-[#C8A45D] px-2 py-0.5 text-[11px] font-semibold text-[#241238] hover:bg-[#B9944C]"
+                  >
+                    <Crosshair className="h-3 w-3" aria-hidden="true" />
+                    <span>Center QR</span>
+                  </button>
+                </div>
+                <div className="mt-2 flex items-center justify-between gap-1.5">
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      aria-label="Move QR left"
+                      disabled={layoutState.qrOffsetX <= BANNER_LAYOUT_LIMITS.qrOffsetMin}
+                      onClick={() => stepQrOffset('x', -BANNER_LAYOUT_LIMITS.qrOffsetStep)}
+                      className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-[8px] border border-[#C9BBD8] bg-[#F8F5EF] text-[#241238] hover:border-[#513078] hover:bg-[#E9E0F1] disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                      <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Move QR right"
+                      disabled={layoutState.qrOffsetX >= BANNER_LAYOUT_LIMITS.qrOffsetMax}
+                      onClick={() => stepQrOffset('x', BANNER_LAYOUT_LIMITS.qrOffsetStep)}
+                      className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-[8px] border border-[#C9BBD8] bg-[#F8F5EF] text-[#241238] hover:border-[#513078] hover:bg-[#E9E0F1] disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      aria-label="Move QR up"
+                      disabled={layoutState.qrOffsetY <= BANNER_LAYOUT_LIMITS.qrOffsetMin}
+                      onClick={() => stepQrOffset('y', -BANNER_LAYOUT_LIMITS.qrOffsetStep)}
+                      className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-[8px] border border-[#C9BBD8] bg-[#F8F5EF] text-[#241238] hover:border-[#513078] hover:bg-[#E9E0F1] disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                      <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Move QR down"
+                      disabled={layoutState.qrOffsetY >= BANNER_LAYOUT_LIMITS.qrOffsetMax}
+                      onClick={() => stepQrOffset('y', BANNER_LAYOUT_LIMITS.qrOffsetStep)}
+                      className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-[8px] border border-[#C9BBD8] bg-[#F8F5EF] text-[#241238] hover:border-[#513078] hover:bg-[#E9E0F1] disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                      <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+                <p className="mt-1.5 text-center font-mono-studio text-[11px] text-[#594B69]">
+                  X {layoutState.qrOffsetX >= 0 ? `+${layoutState.qrOffsetX}` : layoutState.qrOffsetX}
+                  {' · '}Y{' '}
+                  {layoutState.qrOffsetY >= 0 ? `+${layoutState.qrOffsetY}` : layoutState.qrOffsetY}
+                </p>
+              </div>
+            </div>
+
+            {/* Extra Text Lines */}
+            <div className="mt-3 rounded-[8px] border border-[#E0D6EA] bg-white p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="text-[12px] font-semibold text-[#241238]">
+                    Extra Text Lines ({customLineInputs.length}/{BANNER_LAYOUT_LIMITS.maxCustomLines})
+                  </span>
+                  <p className="text-[12px] text-[#594B69]">
+                    Optional date, venue, dress code, or hashtag printed below your footer.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={addCustomLine}
+                  disabled={customLineInputs.length >= BANNER_LAYOUT_LIMITS.maxCustomLines}
+                  className="inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-[8px] border border-[#513078] bg-[#513078] px-3 py-1 text-[12px] font-medium text-white hover:bg-[#422563] disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Add Line</span>
+                </button>
+              </div>
+
+              {customLineInputs.length > 0 && (
+                <div className="mt-3 space-y-2">
+                  {customLineInputs.map((line, index) => (
+                    <div key={index} className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        maxLength={BANNER_LAYOUT_LIMITS.maxCustomLineLength}
+                        value={line}
+                        onChange={(e) => updateCustomLine(index, e.target.value)}
+                        aria-label={`Extra text line ${index + 1}`}
+                        placeholder={
+                          index === 0
+                            ? 'e.g. Saturday, 14 December · Grand Hall'
+                            : index === 1
+                              ? 'e.g. Share with #BhargavAndDivya'
+                              : 'Add a short note'
+                        }
+                        className={cn(fieldInputClassName, 'min-h-[38px] py-1.5 text-[13px]')}
+                      />
+                      <button
+                        type="button"
+                        aria-label={`Remove line ${index + 1}`}
+                        onClick={() => removeCustomLine(index)}
+                        className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[#C9BBD8] bg-[#F8F5EF] text-[#241238] hover:border-[#8B2032] hover:bg-[#F9ECEF] hover:text-[#8B2032]"
+                      >
+                        <Minus className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
           {/* Studio Section Tabs */}
           <div className="mb-6 grid grid-cols-2 gap-1.5 rounded-[8px] border border-[#E0D6EA] bg-[#F2ECF8] p-1 sm:grid-cols-4">
             {(
@@ -423,7 +819,7 @@ export function BannerStudioPage() {
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {BANNER_TEMPLATES.map((templateId) => {
                   const meta = BANNER_TEMPLATE_META[templateId];
                   const pal = BANNER_DEFAULT_PALETTES[templateId];
@@ -981,6 +1377,15 @@ export function BannerStudioPage() {
                 leftIcon={<FileCode2 className="h-3.5 w-3.5" aria-hidden="true" />}
               >
                 QR SVG
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={exporting === 'poster_svg'}
+                onClick={() => void handleExportPosterSvg()}
+                leftIcon={<FileCode2 className="h-3.5 w-3.5" aria-hidden="true" />}
+              >
+                Poster SVG
               </Button>
               <Button
                 variant="secondary"

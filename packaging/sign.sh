@@ -37,18 +37,11 @@ case "$platform" in
       npm run desktop
     fi ;;
   Android-APK)
-    if configured ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; then
-      label=Android-signed
-      umask 077
-      store=$(mktemp "$RUNNER_TEMP/store.XXXXXX")
-      trap 'rm -f "$store"' EXIT
-      printf %s "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$store"
-      signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-      unset ANDROID_KEYSTORE_BASE64
-      export ANDROID_KEYSTORE_PATH="$store"
+    if [[ $GITHUB_REF == refs/tags/v0.4.0-beta ]]; then
+      [[ $GITHUB_REF_PROTECTED == true ]] || exit 1
+      label=Android-unsigned
       gradle --no-daemon assembleRelease
-      cp build/outputs/apk/release/*.apk dist/SnapSphere.apk
-      "$signer" verify --verbose dist/SnapSphere.apk
+      cp build/outputs/apk/release/*-unsigned.apk dist/SnapSphere.apk
     else
       label=Android-debug
       gradle assembleDebug

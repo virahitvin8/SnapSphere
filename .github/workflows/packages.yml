@@ -5,7 +5,7 @@ on:
       attach:
         type: boolean
         default: false
-        description: Attach to the existing v0.3.0 release when run on that tag
+        description: Attach to the existing v0.4.0-beta release when run on that tag
   workflow_call:
     secrets:
       WINDOWS_PFX_BASE64: { required: false }
@@ -15,10 +15,6 @@ on:
       APPLE_ID: { required: false }
       APPLE_APP_SPECIFIC_PASSWORD: { required: false }
       APPLE_TEAM_ID: { required: false }
-      ANDROID_KEYSTORE_BASE64: { required: false }
-      ANDROID_KEYSTORE_PASSWORD: { required: false }
-      ANDROID_KEY_ALIAS: { required: false }
-      ANDROID_KEY_PASSWORD: { required: false }
       IOS_P12_BASE64: { required: false }
       IOS_P12_PASSWORD: { required: false }
       IOS_PROFILE_BASE64: { required: false }
@@ -55,9 +51,11 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: packaging/package-lock.json
+          cache-dependency-path: |
+            packaging/package-lock.json
+            frontend/package-lock.json
       - run: npm ci
-      - run: node --test check.cjs
+      - run: node --test rooms.test.cjs
       - if: matrix.name == 'Linux'
         run: npm run desktop
       - if: matrix.name == 'Android-APK'
@@ -98,11 +96,6 @@ jobs:
       - if: matrix.name == 'Android-APK'
         id: Android
         shell: bash
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_protected && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_protected && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
-          ANDROID_KEY_ALIAS: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_protected && secrets.ANDROID_KEY_ALIAS || '' }}
-          ANDROID_KEY_PASSWORD: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_protected && secrets.ANDROID_KEY_PASSWORD || '' }}
         run: bash sign.sh Android-APK
       - if: matrix.name == 'iOS'
         id: iOS
@@ -122,17 +115,17 @@ jobs:
           files=(${{ matrix.file }})
           test "${#files[@]}" -eq 1
           test -s "${files[0]}"
-          tag="${GITHUB_REF_NAME:-v0.3.1}"
+          tag="${GITHUB_REF_NAME:-v0.4.0-beta}"
           asset="SnapSphere-$tag-$LABEL.${files[0]##*.}"
           cp "${files[0]}" "$asset"
           echo "asset=$asset" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
-          name: SnapSphere-${{ matrix.name }}
+          name: SnapSphere-${{ steps.Android.outputs.label == 'Android-unsigned' && 'Android-unsigned' || matrix.name }}
           path: packaging/${{ steps.stage.outputs.asset }}
           if-no-files-found: error
       - name: Attach this platform independently
-        if: inputs.attach && startsWith(github.ref, 'refs/tags/v') && (github.event_name != 'workflow_dispatch' || contains(steps.stage.outputs.asset, '-signed.'))
+        if: matrix.name != 'Android-APK' && inputs.attach && startsWith(github.ref, 'refs/tags/v') && (github.event_name != 'workflow_dispatch' || contains(steps.stage.outputs.asset, '-signed.'))
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -142,3 +135,53 @@ jobs:
           [[ "$GITHUB_REF_NAME" == v* ]]
           node -e 'const fs=require("node:fs"), crypto=require("node:crypto"), f=process.argv[1]; console.log(crypto.createHash("sha256").update(fs.readFileSync(f)).digest("hex")+"  "+f)' "$asset" > "$asset.sha256"
           gh release upload "$GITHUB_REF_NAME" "$asset" "$asset.sha256" --repo "$GITHUB_REPOSITORY"
+
+  sign-android:
+    needs: package
+    if: >-
+      !cancelled() && github.repository == 'virahitvin8/SnapSphere' &&
+      github.ref == 'refs/tags/v0.4.0-beta' && github.ref_protected
+    runs-on: ubuntu-latest
+    environment: android-beta-040
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: SnapSphere-Android-unsigned
+      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"'
+      - name: Sign and verify the beta APK
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set +x
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/tags/v0.4.0-beta
+          test "$GITHUB_REF_PROTECTED" = true
+          test -n "$ANDROID_KEYSTORE_PASSWORD"
+          test -n "$ANDROID_KEYSTORE_BASE64"
+          umask 077
+          store=$(mktemp "$RUNNER_TEMP/android.XXXXXX")
+          trap 'rm -f -- "$store"' EXIT
+          printf %s "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$store"
+          unset ANDROID_KEYSTORE_BASE64
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          asset=SnapSphere-v0.4.0-beta-Android-signed.apk
+          "$signer" sign --v4-signing-enabled false --ks "$store" --ks-type PKCS12 --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+            --key-pass env:ANDROID_KEYSTORE_PASSWORD --out "$asset" SnapSphere-v0.4.0-beta-Android-unsigned.apk
+          unset ANDROID_KEYSTORE_PASSWORD
+          certs=$("$signer" verify --print-certs "$asset")
+          digest=$(sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p' <<< "$certs")
+          test "${digest^^}" = 8EB631A0B6C68ED52E15119DF59FCF99AE69A2927C3F50CEA1EF840291B77A5C
+          sha256sum "$asset" > "$asset.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SnapSphere-Android-APK
+          path: SnapSphere-v0.4.0-beta-Android-signed.apk*
+          if-no-files-found: error
+      - if: inputs.attach
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          asset=SnapSphere-v0.4.0-beta-Android-signed.apk
+          gh release upload v0.4.0-beta "$asset" "$asset.sha256" --repo "$GITHUB_REPOSITORY"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from datetime import datetime
 from typing import Any, Literal
@@ -125,6 +126,30 @@ EMAIL_REGEX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 PIN_REGEX = re.compile(r"^\d{4}$")
 
 
+def _clamp_float(val: Any, lo: float, hi: float, default: float) -> float:
+    if isinstance(val, bool) or val is None:
+        return default
+    try:
+        num = float(val)
+    except (TypeError, ValueError):
+        return default
+    if not math.isfinite(num):
+        return default
+    return max(lo, min(hi, num))
+
+
+def _clamp_int(val: Any, lo: int, hi: int, default: int) -> int:
+    if isinstance(val, bool) or val is None:
+        return default
+    try:
+        num = float(val)
+    except (TypeError, ValueError):
+        return default
+    if not math.isfinite(num):
+        return default
+    return max(lo, min(hi, int(round(num))))
+
+
 def default_banner_config(function_type: str = "Celebration", partial: dict[str, Any] | None = None) -> dict[str, Any]:
     """Merge partial banner config into a complete canonical BannerConfig dictionary."""
     raw = dict(partial or {})
@@ -146,6 +171,17 @@ def default_banner_config(function_type: str = "Celebration", partial: dict[str,
     if paper_size not in VALID_PAPER_SIZES:
         paper_size = "A3"
 
+    custom_lines: list[str] = []
+    raw_lines = raw.get("custom_lines")
+    if isinstance(raw_lines, list):
+        for item in raw_lines:
+            if isinstance(item, str):
+                cleaned = item.strip()[:80].strip()
+                if cleaned:
+                    custom_lines.append(cleaned)
+                    if len(custom_lines) >= 4:
+                        break
+
     return {
         "template": template,
         "palette": palette_defaults,
@@ -158,6 +194,11 @@ def default_banner_config(function_type: str = "Celebration", partial: dict[str,
         "footer_subline": raw.get("footer_subline") or "Your moments, gathered in one place",
         "border_intensity": raw.get("border_intensity") or "medium",
         "paper_size": paper_size,
+        "qr_scale": _clamp_float(raw.get("qr_scale"), 0.6, 1.5, 1.0),
+        "qr_offset_x": _clamp_int(raw.get("qr_offset_x"), -120, 120, 0),
+        "qr_offset_y": _clamp_int(raw.get("qr_offset_y"), -120, 120, 0),
+        "title_scale": _clamp_float(raw.get("title_scale"), 0.7, 1.4, 1.0),
+        "custom_lines": custom_lines,
     }
 
 

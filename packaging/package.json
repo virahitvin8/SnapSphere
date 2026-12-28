@@ -1,12 +1,13 @@
 {
   "name": "snapsphere",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "private": true,
   "description": "SnapSphere event photo delivery",
   "author": "SnapSphere",
-  "main": "main.cjs",
+  "main": "rooms.cjs",
   "scripts": {
     "desktop": "electron-builder --publish never",
+    "copy-web": "node copy-web.mjs",
     "prepare": "node icons.mjs"
   },
   "devDependencies": {
@@ -18,7 +19,7 @@
     "appId": "app.snapsphere.client",
     "productName": "SnapSphere",
     "files": [
-      "main.cjs",
+      "rooms.cjs",
       "connect.html"
     ],
     "directories": {

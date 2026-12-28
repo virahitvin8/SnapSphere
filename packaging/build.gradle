@@ -6,20 +6,8 @@ android {
     defaultConfig {
         minSdk 26
         targetSdk 35
-        versionCode 3
-        versionName '0.3.1'
-    }
-    if (System.getenv('ANDROID_KEYSTORE_PATH')) {
-        signingConfigs {
-            production {
-                storeFile file(System.getenv('ANDROID_KEYSTORE_PATH'))
-                storeType 'PKCS12'
-                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
-                keyAlias System.getenv('ANDROID_KEY_ALIAS')
-                keyPassword System.getenv('ANDROID_KEY_PASSWORD')
-            }
-        }
-        buildTypes.release.signingConfig = signingConfigs.production
+        versionCode 4
+        versionName '0.4.0'
     }
     sourceSets.main {
         res.srcDirs = ['resources/android']

@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'">
+<title>Connect a Cloud Server — SnapSphere</title>
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;
+  min-height:100vh;
+  display:grid;
+  place-items:center;
+  padding:24px;
+  background:radial-gradient(circle at 50% 0%,#3B145C 0%,#240B3B 58%,#170626 100%);
+  color:#F8F5EF;
+  font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+form{
+  width:min(100%,440px);
+  padding:36px 32px 30px;
+  border-radius:20px;
+  background:rgba(36,11,59,0.92);
+  border:1px solid rgba(212,168,78,0.28);
+  box-shadow:0 24px 60px rgba(0,0,0,0.42),0 0 0 1px rgba(248,245,239,0.04) inset;
+}
+.brand{
+  display:flex;
+  align-items:center;
+  gap:16px;
+  margin-bottom:20px;
+}
+.brand svg{
+  flex:none;
+  width:64px;
+  height:64px;
+  filter:drop-shadow(0 8px 18px rgba(0,0,0,0.35));
+}
+.eyebrow{
+  margin:0 0 2px;
+  color:#D4A84E;
+  font-size:11px;
+  font-weight:600;
+  letter-spacing:0.16em;
+  text-transform:uppercase;
+}
+h1{
+  font:400 32px/1.08 Georgia,"Times New Roman",serif;
+  margin:0;
+  color:#F8F5EF;
+  letter-spacing:-0.01em;
+}
+h2{
+  margin:0 0 8px;
+  font:500 18px/1.3 Georgia,"Times New Roman",serif;
+  color:#F8F5EF;
+}
+.lead{
+  margin:0 0 22px;
+  color:#E9E0F1;
+  font-size:14px;
+  line-height:1.55;
+}
+label{
+  display:block;
+  color:#F8F5EF;
+  font-size:13px;
+  font-weight:600;
+  letter-spacing:0.02em;
+}
+input{
+  width:100%;
+  font:inherit;
+  font-size:15px;
+  padding:13px 14px;
+  margin:8px 0 18px;
+  border-radius:10px;
+  border:1px solid rgba(212,168,78,0.38);
+  background:rgba(20,6,34,0.85);
+  color:#F8F5EF;
+  transition:border-color 140ms ease,box-shadow 140ms ease;
+}
+input::placeholder{color:rgba(233,224,241,0.52)}
+input:focus-visible{
+  outline:none;
+  border-color:#D4A84E;
+  box-shadow:0 0 0 3px rgba(212,168,78,0.22);
+}
+button{
+  width:100%;
+  font:inherit;
+  font-size:15px;
+  font-weight:600;
+  letter-spacing:0.01em;
+  padding:13px 16px;
+  border:none;
+  border-radius:10px;
+  cursor:pointer;
+  background:linear-gradient(180deg,#E2BA64 0%,#D4A84E 100%);
+  color:#240B3B;
+  transition:filter 140ms ease,transform 100ms ease;
+}
+button:hover{filter:brightness(1.06)}
+button:active{transform:translateY(1px)}
+button:focus-visible{
+  outline:none;
+  box-shadow:0 0 0 3px rgba(248,245,239,0.28),0 0 0 5px rgba(212,168,78,0.55);
+}
+output{
+  display:block;
+  min-height:1.3em;
+  margin-top:12px;
+  color:#F4C878;
+  font-size:13px;
+  line-height:1.45;
+}
+.hint{
+  margin:14px 0 0;
+  padding-top:14px;
+  border-top:1px solid rgba(212,168,78,0.18);
+  color:#E9E0F1;
+  font-size:12.5px;
+  opacity:0.86;
+}
+</style>
+<form><div class="brand"><svg xmlns="http://www.w3.org/2000/svg" width="86" height="86" viewBox="0 0 512 512" role="img" aria-label="SnapSphere">
+<defs>
+  <radialGradient id="plum" cx="50%" cy="42%" r="70%">
+    <stop offset="0%" stop-color="#31104F"/>
+    <stop offset="100%" stop-color="#1E0833"/>
+  </radialGradient>
+  <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+    <stop offset="0%" stop-color="#E6BF6B"/>
+    <stop offset="55%" stop-color="#D4A84E"/>
+    <stop offset="100%" stop-color="#B98A35"/>
+  </linearGradient>
+</defs>
+<rect width="512" height="512" rx="112" fill="url(#plum)"/>
+<!-- Back arc of tilted orbital ring (tucked behind blades) -->
+<path d="M98 338 C66 296 108 232 186 190" fill="none" stroke="url(#gold)" stroke-width="10" stroke-linecap="round" opacity="0.92"/>
+<!-- Segmented 6-blade aperture ring -->
+<g fill="url(#gold)">
+<path transform="rotate(-15 256 256)" fill="#D4A84E" d="M214 96 A164 164 0 0 1 356 128 C326 154 294 176 266 190 C286 156 270 118 214 96 Z"/>
+<path transform="rotate(45 256 256)" fill="#D4A84E" d="M214 96 A164 164 0 0 1 356 128 C326 154 294 176 266 190 C286 156 270 118 214 96 Z"/>
+<path transform="rotate(105 256 256)" fill="#D4A84E" d="M214 96 A164 164 0 0 1 356 128 C326 154 294 176 266 190 C286 156 270 118 214 96 Z"/>
+<path transform="rotate(165 256 256)" fill="#D4A84E" d="M214 96 A164 164 0 0 1 356 128 C326 154 294 176 266 190 C286 156 270 118 214 96 Z"/>
+<path transform="rotate(225 256 256)" fill="#D4A84E" d="M214 96 A164 164 0 0 1 356 128 C326 154 294 176 266 190 C286 156 270 118 214 96 Z"/>
+<path transform="rotate(285 256 256)" fill="#D4A84E" d="M214 96 A164 164 0 0 1 356 128 C326 154 294 176 266 190 C286 156 270 118 214 96 Z"/>
+</g>
+<!-- Dark plum moat separating blades from central S -->
+<circle cx="256" cy="256" r="88" fill="url(#plum)"/>
+<!-- Bold central S mark -->
+<path d="M294 206 C276 184 220 184 218 222 C216 258 296 246 296 286 C296 322 238 328 214 302" fill="none" stroke="url(#gold)" stroke-width="28" stroke-linecap="round"/>
+<!-- Front sweeping arc of tilted orbital ring -->
+<path d="M98 338 C140 384 282 346 376 268 C438 216 452 162 418 134" fill="none" stroke="#1E0833" stroke-width="20" stroke-linecap="round"/>
+<path d="M98 338 C140 384 282 346 376 268 C438 216 452 162 418 134" fill="none" stroke="url(#gold)" stroke-width="10" stroke-linecap="round"/>
+<!-- 4-point sparkle star on upper-right orbit -->
+<path fill="#E6BF6B" d="M408 86 Q412 122 448 126 Q412 130 408 166 Q404 130 368 126 Q404 122 408 86 Z"/>
+</svg><div><p class="eyebrow">Scan · View · Download</p><h1>SnapSphere</h1></div></div>
+<h2>Optional: Connect a Cloud Server</h2>
+<p class="lead">SnapSphere opens directly on desktop without setup. Use this page only if you host your own SnapSphere server over HTTPS.</p>
+<label>Server address<input type="url" required placeholder="https://photos.example.org" autocomplete="off"></label>
+<button>Connect</button><output role="alert"></output>
+<p class="hint">Return to the built-in desktop app anytime from the File menu.</p></form>
+<script>
+const input = document.querySelector('input')
+try { input.value = localStorage.server || '' } catch {}
+document.querySelector('form').onsubmit = event => {
+  event.preventDefault()
+  try {
+    const url = new URL(input.value.trim())
+    if (url.protocol !== 'https:' || url.username || url.password || url.href !== url.origin + '/') throw Error()
+    try { localStorage.server = url.origin } catch {}
+    location.replace(url.href)
+  } catch {
+    document.querySelector('output').textContent = 'Use an HTTPS origin without a path, credentials, query or fragment.'
+  }
+}
+</script></html>

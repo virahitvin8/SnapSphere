@@ -1,14 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { QRCodeSVG } from 'qrcode.react';
 import {
   Activity,
   Archive,
   ArrowUpRight,
   Calendar,
   Camera,
+  Check,
+  Copy,
   Cpu,
   FolderPlus,
   HardDrive,
+  Link2,
   MapPin,
   Palette,
   Power,
@@ -21,6 +25,7 @@ import {
 import { api, SnapSphereApiError } from '../api/client';
 import type { ActivityLogDTO, EventSummaryDTO } from '../types/snapsphere';
 import {
+  buildPublicEventUrl,
   Button,
   cn,
   formatBytes,
@@ -113,6 +118,15 @@ export function OverviewPage() {
   const [activities, setActivities] = useState<ActivityLogDTO[]>([]);
   const [activityLoading, setActivityLoading] = useState(false);
   const [togglingPublishId, setTogglingPublishId] = useState<string | null>(null);
+  const [cachedPhotographerUrls, setCachedPhotographerUrls] = useState<Record<string, string>>({});
+  const [activeInviteCount, setActiveInviteCount] = useState<number>(0);
+  const [copyingPhotographerLink, setCopyingPhotographerLink] = useState(false);
+  const [copiedLinkKind, setCopiedLinkKind] = useState<'photographer' | 'guest' | null>(null);
+
+  const selectedGuestUrl = useMemo(
+    () => (selectedEvent ? buildPublicEventUrl(selectedEvent.slug) : ''),
+    [selectedEvent]
+  );
 
   const firstName = useMemo(() => {
     if (!user?.full_name) return 'Studio';
@@ -173,6 +187,81 @@ export function OverviewPage() {
       active = false;
     };
   }, [selectedEvent?.id, role]);
+
+  useEffect(() => {
+    let active = true;
+    async function loadInviteSummary() {
+      if (!selectedEvent?.id || role === 'photographer' || !isAuthenticated) {
+        setActiveInviteCount(0);
+        return;
+      }
+      try {
+        const res = await api.listInvites(selectedEvent.id);
+        if (!active) return;
+        const count = res.invites.filter((inv) => inv.status === 'active' || inv.status === 'pending').length;
+        setActiveInviteCount(count);
+      } catch {
+        if (active) setActiveInviteCount(0);
+      }
+    }
+    void loadInviteSummary();
+    return () => {
+      active = false;
+    };
+  }, [selectedEvent?.id, role, isAuthenticated]);
+
+  async function handleCopyPhotographerLink() {
+    if (!selectedEvent) return;
+    setCopyingPhotographerLink(true);
+    try {
+      let shareUrl = cachedPhotographerUrls[selectedEvent.id];
+      if (!shareUrl) {
+        // Check existing invites first; raw tokens are only returned at creation time,
+        // so create a fresh ready-to-share link once per session when none is cached.
+        try {
+          await api.listInvites(selectedEvent.id);
+        } catch {
+          // Proceed to create a fresh invite link
+        }
+        const created = await api.createInvite(selectedEvent.id, {
+          photographer_name: 'Event Photographer',
+          expires_in_hours: 72,
+        });
+        shareUrl = `${window.location.origin}/upload?event=${encodeURIComponent(selectedEvent.id)}&token=${encodeURIComponent(created.invite_token)}`;
+        setCachedPhotographerUrls((prev) => ({ ...prev, [selectedEvent.id]: shareUrl }));
+        setActiveInviteCount((count) => count + 1);
+      }
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedLinkKind('photographer');
+      toast.success('Photographer link copied', 'Send it to your photographer so they can start uploading.');
+      window.setTimeout(
+        () => setCopiedLinkKind((prev) => (prev === 'photographer' ? null : prev)),
+        2200
+      );
+    } catch (err) {
+      toast.error(
+        'Could not copy photographer link',
+        err instanceof SnapSphereApiError ? err.message : 'Try opening the uploader to create a link.'
+      );
+    } finally {
+      setCopyingPhotographerLink(false);
+    }
+  }
+
+  async function handleCopyGuestLink() {
+    if (!selectedGuestUrl) return;
+    try {
+      await navigator.clipboard.writeText(selectedGuestUrl);
+      setCopiedLinkKind('guest');
+      toast.success('Guest link copied', 'Share it or print the QR banner for your venue.');
+      window.setTimeout(
+        () => setCopiedLinkKind((prev) => (prev === 'guest' ? null : prev)),
+        2200
+      );
+    } catch {
+      toast.error('Copy failed', 'Open Share / Print QR to copy the link manually.');
+    }
+  }
 
   async function handleRefresh() {
     await refreshEvents();
@@ -239,7 +328,8 @@ export function OverviewPage() {
                 One event QR. A personal gallery for each guest.
               </h2>
               <p className="mt-3 text-[15px] leading-[1.6] text-[#D7CCE3]">
-                Guests scan the event QR, take a selfie and choose the photos they want to keep.
+                1. Create event → 2. Share photographer link &amp; print QR → 3. Guests scan face
+                &amp; download photos.
               </p>
             </div>
             <div className="flex shrink-0 flex-wrap gap-3">
@@ -257,9 +347,26 @@ export function OverviewPage() {
                 className="border-[#4D2F6E] bg-[#31194A] text-[#F8F5EF] hover:border-[#C8A45D] hover:bg-[#3F235E]"
                 onClick={() => openAuthModal('photographer')}
               >
-                Photographer token
+                Photographer link
               </Button>
             </div>
+          </div>
+          <div className="mt-7 grid grid-cols-1 gap-3 border-t border-[#4D2F6E] pt-5 sm:grid-cols-3">
+            {[
+              { step: '1', label: 'Create your event', detail: 'Add your celebration name and date in seconds.' },
+              { step: '2', label: 'Share link & print QR', detail: 'Send one upload link to your photographer and put the QR out.' },
+              { step: '3', label: 'Guests get their photos', detail: 'They snap a quick selfie and download only their own moments.' },
+            ].map((item) => (
+              <div key={item.step} className="flex items-start gap-3">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#C8A45D] text-[12px] font-semibold text-[#241238]">
+                  {item.step}
+                </span>
+                <div>
+                  <p className="text-[14px] font-semibold text-[#F8F5EF]">{item.label}</p>
+                  <p className="mt-0.5 text-[13px] text-[#D7CCE3]">{item.detail}</p>
+                </div>
+              </div>
+            ))}
           </div>
         </section>
 
@@ -340,6 +447,135 @@ export function OverviewPage() {
           </>
         }
       />
+
+      {/* 2 Links Ready for Your Event (front-and-center for hosts above analytics) */}
+      {selectedEvent && role !== 'photographer' && (
+        <Panel
+          title="2 Links Ready for Your Event"
+          description={`Everything ready for ${selectedEvent.title} — send one link to your photographer and put the QR out for your guests.`}
+          action={<StatusPill status={selectedEvent.publish_state || selectedEvent.status} />}
+          className="border-[#C9BBD8] bg-[#FFFFFF]"
+        >
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            {/* 1. Photographer Upload Link */}
+            <div className="flex flex-col justify-between gap-4 rounded-[12px] border border-[#E0D6EA] bg-[#F8F5EF] p-5">
+              <div className="space-y-2">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#513078] text-[13px] font-semibold text-white">
+                    1
+                  </span>
+                  <h3 className="font-serif-studio text-[20px] font-medium text-[#241238]">
+                    Photographer Upload Link
+                  </h3>
+                </div>
+                <p className="text-[14px] leading-[1.55] text-[#594B69]">
+                  Share this private link with your photographer so they can drop in event photos
+                  and videos directly — no account or password needed.
+                </p>
+                {cachedPhotographerUrls[selectedEvent.id] ? (
+                  <p className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#274A34]">
+                    <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Ready to copy and send via WhatsApp or email
+                  </p>
+                ) : activeInviteCount > 0 ? (
+                  <p className="text-[12px] text-[#594B69]">
+                    {activeInviteCount} active upload {activeInviteCount === 1 ? 'link is' : 'links are'} set up. Click below to copy a ready-to-send link.
+                  </p>
+                ) : (
+                  <p className="text-[12px] text-[#594B69]">
+                    One click creates a private link and copies it to your clipboard.
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <Button
+                  variant="primary"
+                  loading={copyingPhotographerLink}
+                  onClick={() => void handleCopyPhotographerLink()}
+                  leftIcon={
+                    copiedLinkKind === 'photographer' ? (
+                      <Check className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Copy className="h-4 w-4" aria-hidden="true" />
+                    )
+                  }
+                >
+                  {copiedLinkKind === 'photographer' ? 'Copied!' : 'Copy Photographer Link'}
+                </Button>
+                <Link
+                  to="/upload"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[8px] border border-[#C9BBD8] bg-white px-4 py-2 text-[14px] font-medium text-[#241238] transition-colors hover:border-[#513078] hover:bg-[#F2ECF8] sm:min-h-[40px]"
+                >
+                  <UploadCloud className="h-4 w-4" aria-hidden="true" />
+                  <span>Open Uploader</span>
+                </Link>
+              </div>
+            </div>
+
+            {/* 2. Guest QR & Banner */}
+            <div className="flex flex-col justify-between gap-4 rounded-[12px] border border-[#E0D6EA] bg-[#F8F5EF] p-5">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+                <div className="shrink-0 self-start rounded-[10px] border border-[#C9BBD8] bg-white p-2.5 shadow-xs">
+                  <QRCodeSVG
+                    value={selectedGuestUrl}
+                    size={96}
+                    level="M"
+                    includeMargin={false}
+                    bgColor="#FFFFFF"
+                    fgColor="#241238"
+                    title={`Guest QR code for ${selectedEvent.title}`}
+                  />
+                </div>
+                <div className="min-w-0 space-y-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#C8A45D] text-[13px] font-semibold text-[#241238]">
+                      2
+                    </span>
+                    <h3 className="font-serif-studio text-[20px] font-medium text-[#241238]">
+                      Guest QR &amp; Banner
+                    </h3>
+                  </div>
+                  <p className="text-[14px] leading-[1.55] text-[#594B69]">
+                    Place this QR at the venue. Guests scan it with their phone camera, take a
+                    quick selfie, and download their own photos.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <Button
+                  variant="gold"
+                  onClick={() => void handleCopyGuestLink()}
+                  leftIcon={
+                    copiedLinkKind === 'guest' ? (
+                      <Check className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Copy className="h-4 w-4" aria-hidden="true" />
+                    )
+                  }
+                >
+                  {copiedLinkKind === 'guest' ? 'Copied!' : 'Copy Guest Link'}
+                </Button>
+                <Link
+                  to="/banner"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[8px] border border-[#C9BBD8] bg-white px-3.5 py-2 text-[14px] font-medium text-[#241238] transition-colors hover:border-[#513078] hover:bg-[#F2ECF8] sm:min-h-[40px]"
+                >
+                  <Palette className="h-4 w-4" aria-hidden="true" />
+                  <span>Customize Banner (+/-)</span>
+                </Link>
+                <Link
+                  to="/qr"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[8px] border border-[#C9BBD8] bg-white px-3.5 py-2 text-[14px] font-medium text-[#241238] transition-colors hover:border-[#513078] hover:bg-[#F2ECF8] sm:min-h-[40px]"
+                >
+                  <QrCode className="h-4 w-4" aria-hidden="true" />
+                  <span>Share / Print QR</span>
+                </Link>
+              </div>
+            </div>
+          </div>
+        </Panel>
+      )}
 
       {/* Royal Plum Hero Strip */}
       <section className="rounded-[16px] border border-[#4D2F6E] bg-[#241238] px-6 py-6 text-[#F8F5EF] sm:px-8 sm:py-7">

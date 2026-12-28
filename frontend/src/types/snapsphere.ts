@@ -56,11 +56,13 @@ export const PRESET_FUNCTION_TYPES = [
   'Wedding reception',
   'Wedding',
   'Engagement',
+  'Haldi',
   'Mehendi',
   'Sangeet',
   'Birthday',
   'Anniversary',
   'Baby shower',
+  'Memorial / Remembrance',
   'Corporate event',
   'Conference',
   'Festival',
@@ -300,6 +302,11 @@ export interface BannerConfig {
   footer_subline?: string;
   border_intensity?: 'soft' | 'medium' | 'bold';
   paper_size?: BannerPaperSize;
+  qr_scale?: number;
+  qr_offset_x?: number;
+  qr_offset_y?: number;
+  title_scale?: number;
+  custom_lines?: string[];
 }
 
 export interface EventStatsDTO {

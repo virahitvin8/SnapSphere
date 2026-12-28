@@ -1,7 +1,7 @@
 {
   "app": "SnapSphere",
-  "version": "0.3.1",
-  "releaseTag": "v0.3.1",
+  "version": "0.4.0-beta",
+  "releaseTag": "v0.4.0-beta",
   "channel": "stable",
-  "notes": "Updated S-aperture orbital logo across web, PWA, desktop, and mobile apps"
+  "notes": "Zero-friction app launch, animated S-aperture splash, 2-link event hub, Banner Studio +/- controls, event presets, and automatic SnapSphere Drive subfolder"
 }

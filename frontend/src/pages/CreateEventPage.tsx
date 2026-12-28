@@ -26,6 +26,17 @@ import {
   useToast,
 } from '../components/ui';
 
+const QUICK_CELEBRATION_CHIPS: ReadonlyArray<{ label: string; value: FunctionType }> = [
+  { label: 'Wedding', value: 'Wedding' },
+  { label: 'Reception', value: 'Wedding reception' },
+  { label: 'Haldi', value: 'Haldi' },
+  { label: 'Engagement', value: 'Engagement' },
+  { label: 'Baby Shower', value: 'Baby shower' },
+  { label: 'Birthday', value: 'Birthday' },
+  { label: 'Anniversary', value: 'Anniversary' },
+  { label: 'Memorial / Remembrance', value: 'Memorial / Remembrance' },
+];
+
 export function CreateEventPage() {
   const { isAuthenticated, authenticating, startDemoSession, openAuthModal, upsertEventInList } =
     useAuth();
@@ -140,11 +151,11 @@ export function CreateEventPage() {
   }
 
   return (
-    <div className="space-y-7">
+    <div className="min-w-0 space-y-7">
       <PageHeader
         breadcrumbs={[{ label: 'Workspace', to: '/' }, { label: 'Create event' }]}
         title="Create your event"
-        description="Create a live celebration for today or a memory archive for past USB folders. Your QR route, page design, and privacy settings stay in one project."
+        description="Set up a live gathering or a memory archive for past photos. You get a ready-to-share photographer link and a printable guest QR right away."
       />
 
       {!isAuthenticated && (
@@ -242,8 +253,40 @@ export function CreateEventPage() {
                 Event details
               </h2>
               <p className="mt-1 text-[14px] text-[#594B69]">
-                Works for weddings, birthdays, corporate summits, festivals, or any custom gathering.
+                Pick a celebration below or type your own name — works for joyful milestones and
+                remembrance gatherings alike.
               </p>
+
+              {/* Quick one-tap celebration chips */}
+              <div className="mt-4">
+                <p className="mb-2 text-[12px] font-medium text-[#594B69]">Quick pick</p>
+                <div className="flex flex-wrap gap-2" role="group" aria-label="Popular celebration types">
+                  {QUICK_CELEBRATION_CHIPS.map((chip) => {
+                    const active = functionType === chip.value;
+                    return (
+                      <button
+                        key={chip.value}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => {
+                          setFunctionType(chip.value);
+                          if (functionType === 'Other') {
+                            setCustomFunctionLabel('');
+                          }
+                        }}
+                        className={cn(
+                          'min-h-[38px] max-w-full cursor-pointer rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition-colors duration-150',
+                          active
+                            ? 'border-[#513078] bg-[#513078] text-white'
+                            : 'border-[#C9BBD8] bg-white text-[#241238] hover:border-[#513078] hover:bg-[#F2ECF8]'
+                        )}
+                      >
+                        {chip.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
               <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field label="Function type" htmlFor="ev-function-type" required>
@@ -340,7 +383,7 @@ export function CreateEventPage() {
                 <Field
                   label="Welcome line for guests (optional)"
                   htmlFor="ev-welcome-line"
-                  hint="Shown on the guest landing page and configurable further in Banner & Page Studio."
+                  hint="A warm note guests see when they scan your QR code. You can edit it anytime."
                 >
                   <textarea
                     id="ev-welcome-line"

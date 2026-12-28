@@ -441,12 +441,44 @@ class GoogleDriveStorage:
                         raise SnapSphereError(400, "VALIDATION_ERROR", "Expected a Drive folder.")
                     return data["id"], data.get("name", folder_name)
 
+            root_resp = await client.get(
+                "https://www.googleapis.com/drive/v3/files",
+                params={
+                    "q": "name = 'SnapSphere' and mimeType = 'application/vnd.google-apps.folder' and trashed = false",
+                    "spaces": "drive",
+                    "fields": "files(id,name)",
+                    "pageSize": 1,
+                },
+                headers=headers,
+            )
+            root_resp.raise_for_status()
+            existing_roots = root_resp.json().get("files") or []
+            if (
+                isinstance(existing_roots, list)
+                and existing_roots
+                and isinstance(existing_roots[0], dict)
+                and existing_roots[0].get("id")
+            ):
+                root_id = str(existing_roots[0]["id"])
+            else:
+                root_create = await client.post(
+                    "https://www.googleapis.com/drive/v3/files",
+                    headers={**headers, "Content-Type": "application/json"},
+                    json={
+                        "name": "SnapSphere",
+                        "mimeType": "application/vnd.google-apps.folder",
+                    },
+                )
+                root_create.raise_for_status()
+                root_id = str(root_create.json()["id"])
+
             create_resp = await client.post(
                 "https://www.googleapis.com/drive/v3/files",
                 headers={**headers, "Content-Type": "application/json"},
                 json={
                     "name": folder_name,
                     "mimeType": "application/vnd.google-apps.folder",
+                    "parents": [root_id],
                 },
             )
             create_resp.raise_for_status()

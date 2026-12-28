@@ -1,10 +1,10 @@
 # SnapSphere native packages
 
-No URL, secret, backend, or frontend build is needed to compile. On launch, enter the root of a trusted HTTPS deployment, including a port if needed. The local screen pre-fills the last origin when web storage is available. Relaunch to switch servers. A real deployment with a valid TLS certificate is required to use the app.
+Desktop, Android and iOS show the same bundled animated logo and automatically open https://virahitvin8.github.io/SnapSphere/. No configuration or saved server is used. Offline starts and failed page loads show Retry. Reduced motion follows the device setting.
 
-Serve the PWA at / with SPA route fallback and configure its API, Supabase and public links on the server. Web changes arrive through ordinary HTTPS loads subject to HTTP and service worker caching. Use revalidation for HTML and the service worker. Webview service worker support varies. Native changes require a new binary.
+Embedded navigation is restricted to the HTTPS origin virahitvin8.github.io (default port, no credentials), including other paths on that host. Popups are disabled. No preload, IPC interface, JavaScript interface or WebKit message handler is installed.
 
-No preload, IPC interface, JavaScript interface or WebKit message handler is installed. The wrappers restrict main navigation to the selected server and disable new windows. Cross-origin sign-in redirects and popup flows may require changes to the hosted app. On phones use Open in browser for downloads when saving individual files or ZIPs. Test uploads, downloads and camera flows on each device. Android supports document selection and requests camera permission for video capture on the chosen HTTPS origin only.
+Test camera permission, file uploads and downloads on each device. On mobile, the splash and retry screens include a browser link for saving files or ZIPs. Native changes require a new binary.
 
 ## Build
 

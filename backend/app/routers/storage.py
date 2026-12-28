@@ -222,7 +222,7 @@ async def sync_event_backup(
         except ValueError:
             raise SnapSphereError(409, "CONFLICT", "Reconnect Google Drive to refresh access.") from None
         access_token = await drive.refresh_access_token(refresh_token)
-        folder_name = (payload.drive_folder_name if payload else None) or f"SnapSphere - {event.title}"
+        folder_name = (payload.drive_folder_name if payload else None) or event.title
         folder_id, resolved_name = await drive.ensure_visible_event_folder(
             access_token,
             folder_name,

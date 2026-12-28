@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, X } from 'lucide-react';
 import { cn } from './ui';
 
-export const APP_OTA_VERSION = '0.3.0';
+export const APP_OTA_VERSION = '0.4.0-beta';
 
 interface OtaManifest {
   version?: string;

@@ -19,9 +19,11 @@ button{background:#c8a45d;color:#241238;font-weight:bold}
 <path d="M405 130 C454 173 462 235 427 289 C407 319 379 339 349 348" fill="none" stroke="url(#gold)" stroke-width="6" stroke-linecap="round"/><circle cx="427" cy="289" r="10" fill="#C8A45D"/><path d="M103 224 C86 173 111 119 160 95" fill="none" stroke="#C8A45D" stroke-width="6" stroke-linecap="round"/><circle cx="160" cy="95" r="9" fill="#E8D4A4"/>
 </svg><h1>SnapSphere</h1><p>Enter the HTTPS address of your trusted SnapSphere server.</p>
 <label>Server address<input type="url" required placeholder="https://photos.example.org" autocomplete="off"></label>
-<button>Connect</button><output role="alert"></output></form>
+<button>Connect</button><button hidden id="browser">Open in browser for downloads</button><output role="alert"></output></form>
 <script>
 const input = document.querySelector('input')
+const external = document.querySelector('#browser')
+if (external && /Android|iPhone|iPad|iPod/.test(navigator.userAgent)) external.hidden = false
 try { input.value = localStorage.server || '' } catch {}
 document.querySelector('form').onsubmit = event => {
   event.preventDefault()
@@ -29,7 +31,7 @@ document.querySelector('form').onsubmit = event => {
     const url = new URL(input.value.trim())
     if (url.protocol !== 'https:' || url.username || url.password || url.href !== url.origin + '/') throw Error()
     try { localStorage.server = url.origin } catch {}
-    location.replace(url.href)
+    location.replace(external && event.submitter === external ? url.href + '#external' : url.href)
   } catch {
     document.querySelector('output').textContent = 'Use an HTTPS origin without a path, credentials, query or fragment.'
   }

@@ -4,7 +4,7 @@ No URL, secret, backend, or frontend build is needed to compile. On launch, ente
 
 Serve the PWA at / with SPA route fallback and configure its API, Supabase and public links on the server. Web changes arrive through ordinary HTTPS loads subject to HTTP and service worker caching. Use revalidation for HTML and the service worker. Webview service worker support varies. Native changes require a new binary.
 
-No preload, IPC interface, JavaScript interface or WebKit message handler is installed. The wrappers restrict main navigation to the selected server and disable new windows. Cross-origin sign-in redirects and popup flows may require changes to the hosted app. Test uploads, downloads and camera flows on each device. Android supports document selection and requests camera permission for video capture on the chosen HTTPS origin only.
+No preload, IPC interface, JavaScript interface or WebKit message handler is installed. The wrappers restrict main navigation to the selected server and disable new windows. Cross-origin sign-in redirects and popup flows may require changes to the hosted app. On phones use Open in browser for downloads when saving individual files or ZIPs. Test uploads, downloads and camera flows on each device. Android supports document selection and requests camera permission for video capture on the chosen HTTPS origin only.
 
 ## Build
 

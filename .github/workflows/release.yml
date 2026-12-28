@@ -41,10 +41,8 @@ jobs:
           name: SnapSphere-Web
           path: output/*
           if-no-files-found: error
-  native:
-    uses: ./.github/workflows/packages.yml
   publish:
-    needs: [verify, native]
+    needs: verify
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -58,6 +56,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd output
-          mv ./*.apk "SnapSphere-$GITHUB_REF_NAME-Android-debug.apk"
+
           sha256sum * > "SnapSphere-$GITHUB_REF_NAME.sha256"
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "SnapSphere $GITHUB_REF_NAME" --prerelease --generate-notes --notes "The Web archive requires the SnapSphere API on the same HTTPS site. See the README for setup and signing status." ./*
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "SnapSphere $GITHUB_REF_NAME" --prerelease --generate-notes --notes "The Web archive requires the SnapSphere API on the same HTTPS site. Windows, Linux, macOS, Android and iOS previews attach as each build finishes. Desktop packages are unsigned. Android is a debug APK. The unsigned iOS archive needs Apple signing. Enter the trusted HTTPS address of your SnapSphere server on launch." ./*
+  native:
+    needs: publish
+    permissions:
+      contents: write
+    uses: ./.github/workflows/packages.yml
+    with:
+      attach: true

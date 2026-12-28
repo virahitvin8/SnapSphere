@@ -32,6 +32,12 @@ final class App: UIResponder, UIApplicationDelegate, WKNavigationDelegate {
             return decisionHandler(.cancel)
         }
         if frame.isMainFrame {
+            if server == nil && url.fragment == "external" && webView.url?.path == page.path {
+                var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+                components?.fragment = nil
+                if let address = components?.url { UIApplication.shared.open(address) }
+                return decisionHandler(.cancel)
+            }
             if server == nil { server = url }
             guard url.host == server?.host, (url.port ?? 443) == (server?.port ?? 443) else {
                 return decisionHandler(.cancel)

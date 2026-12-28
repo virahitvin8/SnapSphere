@@ -43,6 +43,15 @@ public final class MainActivity extends Activity {
                 if (!"https".equals(url.getScheme()) || url.getHost() == null || url.getUserInfo() != null)
                     return true;
                 if (!request.isForMainFrame()) return false;
+                if (server == null && "external".equals(url.getFragment()) &&
+                        "file:///android_asset/connect.html".equals(view.getUrl())) {
+                    Intent browser = new Intent(Intent.ACTION_VIEW, url.buildUpon().fragment(null).build());
+                    try { startActivity(browser); }
+                    catch (android.content.ActivityNotFoundException e) {
+                        android.widget.Toast.makeText(MainActivity.this, "Install a web browser to continue", android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                    return true;
+                }
                 if (server == null) server = url.getAuthority();
                 return !server.equals(url.getAuthority());
             }

@@ -15,7 +15,7 @@ const selfie=python("import sys;sys.path.insert(0,'../backend');from tests.test_
 const browser=await chromium.launch({channel:process.env.TEST_CHANNEL||'msedge'})
 const ctx=await browser.newContext({permissions:['clipboard-read','clipboard-write'],viewport:{width:1260,height:888}})
 const host=await ctx.newPage()
-const folder='../docs/screens/rooms/'
+const folder=process.env.SNAP_CAPTURE||'../docs/screens/rooms/'
 mkdirSync(folder,{recursive:true})
 const shot=async(page,name)=>{
  await page.evaluate(()=>document.fonts.ready)

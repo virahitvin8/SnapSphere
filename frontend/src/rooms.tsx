@@ -120,6 +120,7 @@ function Photographer(){
   try{
    const directory=await (window as unknown as Window & {showDirectoryPicker:()=>Promise<{values:()=>AsyncIterable<{kind:string;getFile():Promise<File>}>}>}).showDirectoryPicker()
    const seen=new Set<string>()
+   const attempts=new Map<string,number>()
    let running=false
    async function sync(){
     if(lock.current||running)return
@@ -131,8 +132,12 @@ function Photographer(){
       const file=await entry.getFile()
       const identity=file.name+'-'+file.size+'-'+file.lastModified
       if(!/^(image\/(jpeg|png)|video\/mp4)$/.test(file.type)||seen.has(identity)||Date.now()-file.lastModified<3000)continue
-      seen.add(identity)
-      await add([file])
+      if(lock.current)break
+      const count=(attempts.get(identity)||0)+1
+      if(await add([file])||count>=3){
+       seen.add(identity)
+       attempts.delete(identity)
+      }else attempts.set(identity,count)
      }
     }catch{stop();setStatus('Folder disconnected. Choose it again to resume.')}
     finally{running=false}
@@ -144,12 +149,14 @@ function Photographer(){
  async function add(files:File[]){
  if(lock.current)return
  lock.current=true
+ let success=true
  try{for(const [i,file] of files.entries()){
  setStatus('Processing '+(i+1)+' of '+files.length+' · '+file.name)
  let result
- try{result=await upload(file,id,uploadKey)}catch(e){result=error(e)}
+ try{result=await upload(file,id,uploadKey)}catch(e){success=false;result=error(e)}
  setItems(prev=>[file.name+' · '+result,...prev])
  }}finally{lock.current=false;setStatus('')}
+ return success
  }
  return <><p>Choose the camera files to upload. Keep this page open until processing finishes.</p>
  <label className="solid primary"><ImagePlus/> Select photos & videos<input className="hidden" type="file" multiple accept="image/jpeg,image/png,video/mp4" disabled={!!status} onChange={e=>{void add(Array.from(e.target.files||[]));e.target.value=''}}/></label>
@@ -195,7 +202,7 @@ function Gallery(){
  const a=document.createElement('a');a.href=URL.createObjectURL(zip);a.download='SnapSphere.zip';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
  }catch{setStatus('Download fewer items at once.')}finally{setBusy(false)}
  }
- return <>{!photos.length?<><ScanFace size={60} color="#714690"/><h2>Find my photos</h2><p>Your selfie stays on this device. A face measurement is compared with this room’s photos and sampled video frames.</p>
+ return <>{!photos.length?<><ScanFace size={60} color="#714690"/><h2>Find my photos</h2><p>Your selfie stays on this device. We send a numerical face measurement to Supabase to compare with this room’s photos and sampled video frames. Use your own photo. Matches can be wrong.</p>
  <label className="agree"><input type="checkbox" checked={ok} onChange={e=>agree(e.target.checked)}/>I agree to this face search.</label>
  <label className={'solid primary '+(!ok||busy?'off':'')}><Camera/> Take selfie<input className="hidden" aria-label="Take selfie" type="file" accept="image/*" capture="user" disabled={!ok||busy} onChange={e=>{const f=e.target.files?.[0];if(f)void search(f);e.target.value=''}}/></label>
  <label className="back">Choose a selfie<input className="hidden" type="file" accept="image/png,image/jpeg" disabled={!ok||busy} onChange={e=>{const f=e.target.files?.[0];if(f)void search(f);e.target.value=''}}/></label></>:null}

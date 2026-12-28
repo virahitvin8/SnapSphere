@@ -56,10 +56,11 @@ export async function upload(file:File,id:string,key:string){
  const asset=await rpc<{duplicate?:boolean;uploaded:boolean;path:string}>('begin',{id,key,hash,ext:ext[file.type]})
  if(asset.duplicate)return 'Already uploaded'
  const vectors=file.type==='video/mp4'?await videoFaces(file):await (await import('./roomFaces')).faces(file)
+ if(!vectors.length)return 'Skipped · No face detected'
  if(!asset.uploaded){
  const res=await fetch(folder+bucket+asset.path,{method:'POST',headers:{...headers,'Content-Type':file.type,'cache-control':'no-store'},body:file})
  if(!res.ok)throw Error('Could not upload. Check room access and storage capacity.')
  }
  await rpc('finish',{id,key,path:asset.path,vectors})
- return vectors.length?'Ready':'No face detected'
+ return 'Ready'
 }

@@ -1,36 +1,17 @@
-# SnapSphere native packages
+# SnapSphere launchers
 
-Desktop, Android and iOS show the same bundled animated logo and automatically open https://virahitvin8.github.io/SnapSphere/. No configuration or saved server is used. Offline starts and failed page loads show Retry. Reduced motion follows the device setting.
+Every host launcher opens [the live rooms app](https://virahitvin8.github.io/SnapSphere/) through the local animated screen in `connect.html`. The production Electron entry point is `rooms.cjs`. Android uses `MainActivity.java`, iOS uses `App.swift`. They require network access. Browser guests and photographers need only their own links.
 
-Embedded navigation is restricted to the HTTPS origin virahitvin8.github.io (default port, no credentials), including other paths on that host. Popups are disabled. No preload, IPC interface, JavaScript interface or WebKit message handler is installed.
+## Packaging
 
-Test camera permission, file uploads and downloads on each device. On mobile, the splash and retry screens include a browser link for saving files or ZIPs. Native changes require a new binary.
+Install Node 24 and run `npm ci` from this directory. The prepare step generates platform icons from the same 1024 px artwork. Run `node --test rooms.test.cjs` to verify the startup URL, retry behavior, icon dimensions and shared SVG.
 
-## Build
+- Windows, macOS, Linux — run `npm run desktop` on that OS.
+- Android — JDK 17, Android SDK 35, Gradle 8.11.1. Local `gradle assembleDebug` produces a debug build for testing. The protected v0.4.0-beta workflow uses `assembleRelease` and signs its artifact separately.
+- iOS — Xcode and XcodeGen on macOS. The distributed unsigned IPA needs an Apple profile and distribution certificate. Use Safari installation for ordinary iPhone use.
 
-From packaging/ with Node 24 run `npm ci` then `node --test check.cjs`. The prepare script generates platform icons from ../frontend/public/icon-1024.png, including a 1024px iOS icon.
+## Release controls
 
-- Windows, macOS or Linux — run `npm run desktop` on the target OS. Look in dist/ for NSIS EXE, DMG or AppImage. The runner architecture determines the binary architecture.
-- Android — use JDK 17, Android SDK 35 and Gradle 8.11.1. Run `gradle assembleDebug`. Install the debug APK from build/outputs/apk/debug/. Ephemeral CI keys may require uninstalling a previous debug build.
-- iOS — on macOS install Xcode and XcodeGen, run `xcodegen generate`, open SnapSphere.xcodeproj and choose a signing team and available bundle ID for device installation. CI archives an unsigned device app as an IPA. Sign and provision before installation.
+[packages.yml](../.github/workflows/packages.yml) builds the five platforms. The Android signing job downloads only the unsigned APK, uses secrets from the protected GitHub environment, and checks the public certificate fingerprint before publishing. Never commit keystores or passwords. Keep the same signing identity for upgrades. The protected signing rule currently targets v0.4.0-beta. Extend its environment and tag protections to the next release before publishing another signed APK.
 
-Desktop distribution certificates and notarization are not configured. Update versions and application IDs together in package.json, build.gradle and project.yml.
-
-## GitHub Actions
-
-Run Native packages manually or add this job under jobs in a calling release workflow:
-
-```yaml
-native:
-  uses: ./.github/workflows/packages.yml
-```
-
-No inputs or inherited secrets are required. A downstream job with `needs: native` can use actions/download-artifact@v4 with pattern `SnapSphere-*`. Uploads are workflow artifacts, not release attachments.
-
-| Artifact | Contents |
-| --- | --- |
-| SnapSphere-Windows | NSIS installer |
-| SnapSphere-macOS | DMG |
-| SnapSphere-Linux | AppImage |
-| SnapSphere-Android-APK | Debug APK |
-| SnapSphere-iOS | SnapSphere-unsigned.ipa |
+Desktop publisher signing requires trusted Windows or Apple credentials. Web updates arrive through the hosted app. Shell updates require new builds. The older local-server code in this directory is retained separately and is excluded from the installed app.

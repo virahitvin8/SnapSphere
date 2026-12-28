@@ -41,3 +41,5 @@ test-results/
 .pytest-run-*/
 .DS_Store
 Thumbs.db
+
+frontend/dist-rooms/

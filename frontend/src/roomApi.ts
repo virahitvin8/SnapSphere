@@ -1,0 +1,65 @@
+const base = import.meta.env.VITE_SUPABASE_URL?.replace(/\/$/,'')
+const apikey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
+const headers = {apikey,Authorization:'Bearer '+apikey}
+export const root = 'https://virahitvin8.github.io/SnapSphere/'
+export type Room = {id:string;name:string;kind:string;count:number;active:boolean}
+export type Owned = Room & {key:string;invite:string}
+export const hex=(bytes:Uint8Array)=>Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('')
+export const token=()=>hex(crypto.getRandomValues(new Uint8Array(32)))
+export async function rpc<T=Room>(op:string,data:Record<string,unknown>):Promise<T>{
+ if(!base||!apikey)throw Error('Room service unavailable. Please try again later.')
+ const r=await fetch(base+'/rest/v1/rpc/ss_room',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({op,data})})
+ const result=await r.json()
+ if(!r.ok)throw Error(result.code==='P0001'?result.message:'Room service unavailable. Please retry.')
+ return result
+}
+const folder=base+'/storage/v1/object/'
+const bucket='snap-rooms-v4/'
+export async function download(path:string,ticket:string){
+ const r=await fetch(folder+'authenticated/'+bucket+path+'?v='+crypto.randomUUID(),{headers:{...headers,'x-snap-ticket':ticket},cache:'no-store'})
+ if(!r.ok)throw Error('Access expired. Please take a new selfie.')
+ return r.blob()
+}
+async function videoFaces(file:File){
+ const {faces}=await import('./roomFaces')
+ const video=document.createElement('video')
+ video.muted=true
+ video.playsInline=true
+ video.preload='auto'
+ const canvas=document.createElement('canvas')
+ const ctx=canvas.getContext('2d')!
+ function wait(type:string){return new Promise<void>((resolve,reject)=>{
+   const timeout=setTimeout(()=>reject(Error('Video took too long to load.')),15000)
+   video.addEventListener(type,()=>{clearTimeout(timeout);resolve()},{once:true})
+   video.onerror=()=>{clearTimeout(timeout);reject(Error('Unsupported video format.'))}
+ })}
+ const url=URL.createObjectURL(file)
+ try{
+ const loaded=wait('loadeddata');video.src=url;await loaded
+ const scale=Math.min(1,1280/Math.max(video.videoWidth,video.videoHeight))
+ canvas.width=video.videoWidth*scale;canvas.height=video.videoHeight*scale
+ const vectors:number[][]=[]
+ const frames=Math.min(20,Math.max(1,Math.ceil(video.duration/2)))
+ for(let i=0;i<frames&&vectors.length<128;i++){
+  const ready=wait('seeked');video.currentTime=video.duration*(i+0.5)/frames;await ready
+  ctx.drawImage(video,0,0,canvas.width,canvas.height)
+  const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('Video frame unreadable.')),'image/jpeg',.95))
+  vectors.push(...await faces(blob))
+ }
+ return vectors.slice(0,128)
+ }finally{video.removeAttribute('src');URL.revokeObjectURL(url)}
+}
+export async function upload(file:File,id:string,key:string){
+ const ext:Record<string,string>={'image/jpeg':'jpg','image/png':'png','video/mp4':'mp4'}
+ if(!ext[file.type]||file.size>20971520)throw Error('Choose a JPG, PNG or MP4 up to 20 MB.')
+ const hash=hex(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer())))
+ const asset=await rpc<{duplicate?:boolean;uploaded:boolean;path:string}>('begin',{id,key,hash,ext:ext[file.type]})
+ if(asset.duplicate)return 'Already uploaded'
+ const vectors=file.type==='video/mp4'?await videoFaces(file):await (await import('./roomFaces')).faces(file)
+ if(!asset.uploaded){
+ const res=await fetch(folder+bucket+asset.path,{method:'POST',headers:{...headers,'Content-Type':file.type,'cache-control':'no-store'},body:file})
+ if(!res.ok)throw Error('Could not upload. Check room access and storage capacity.')
+ }
+ await rpc('finish',{id,key,path:asset.path,vectors})
+ return vectors.length?'Ready':'No face detected'
+}

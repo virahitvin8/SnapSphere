@@ -3,7 +3,6 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   AlertCircle,
   Calendar,
-  Camera,
   CheckCircle2,
   Clock,
   Images,
@@ -201,12 +200,12 @@ export function GuestCanvasShell({
             to={slug ? `/e/${slug}` : '/'}
             className="flex items-center gap-2.5 focus-visible:outline-2 focus-visible:outline-[#C8A45D]"
           >
-            <Camera className="h-5 w-5" style={{ color: theme.accent }} aria-hidden="true" />
+            <img src="/icon.svg" alt="" width="32" height="32" className="shrink-0" onError={e => { e.currentTarget.hidden = true; }} />
             <span className="font-serif-studio text-[19px] font-medium leading-none">
               SnapSphere
             </span>
           </Link>
-          <span className="text-[12px] font-medium" style={{ color: theme.headerMuted }}>
+          <span className="hidden min-[380px]:inline text-[12px] font-medium" style={{ color: theme.headerMuted }}>
             Scan · View · Download
           </span>
         </div>

@@ -12,7 +12,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt asyncpg pgvector
+RUN pip install --no-cache-dir -r requirements.txt && pip check
 
 COPY app ./app
 COPY models_cv ./models_cv

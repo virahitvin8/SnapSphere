@@ -1,0 +1,5 @@
+/resources/
+/.gradle/
+/dist/
+/build/
+/SnapSphere.xcodeproj/

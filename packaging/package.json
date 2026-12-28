@@ -1,0 +1,44 @@
+{
+  "name": "snapsphere",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SnapSphere event photo delivery",
+  "author": "SnapSphere",
+  "main": "main.cjs",
+  "scripts": {
+    "desktop": "electron-builder --publish never",
+    "prepare": "node icons.mjs"
+  },
+  "devDependencies": {
+    "electron": "42",
+    "electron-builder": "26",
+    "sharp": "0.34.5"
+  },
+  "build": {
+    "appId": "app.snapsphere.client",
+    "productName": "SnapSphere",
+    "files": [
+      "main.cjs",
+      "connect.html"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "resources"
+    },
+    "icon": "resources/icon.png",
+    "win": {
+      "target": "nsis"
+    },
+    "mac": {
+      "target": "dmg",
+      "identity": null,
+      "extendInfo": {
+        "NSCameraUsageDescription": "Take a selfie to find your event photos."
+      }
+    },
+    "linux": {
+      "target": "AppImage",
+      "category": "Photography"
+    }
+  }
+}

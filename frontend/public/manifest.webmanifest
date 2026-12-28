@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "SnapSphere",
+  "short_name": "SnapSphere",
+  "description": "Scan · View · Download — Your function. Your memories. In your hands.",
+  "scope": "/",
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#241238",
+  "background_color": "#F8F5EF",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

@@ -1,42 +1,63 @@
 name: SnapSphere Release
-
 on:
   push:
-    tags:
-      - 'v*'
+    tags: ['v*']
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  verify-and-release:
+  verify:
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
+          cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Run full verification suite
+      - name: Verify application
         run: |
+          sha256sum -c models.sha256
           pip install -r backend/requirements.txt
-          cd backend && pytest -v tests
-          cd ..
-          python -S -m unittest discover -s watcher -p "test_*.py" -v
-          cd frontend && npm ci && npx tsc --noEmit && npm run build
-      - name: Package source & checksums
+          (cd backend && python -m pytest tests -q)
+          python -S -m unittest discover -s watcher -p "test_*.py"
+          (cd frontend && npm ci && npm run build)
+      - name: Package clean source, web app and logo
         run: |
-          tar --exclude='.git' --exclude='node_modules' --exclude='.venv' --exclude='backend/data' --exclude='backend/storage' --exclude='snapsphere-*.tar.gz' -czf /tmp/snapsphere-${{ github.ref_name }}.tar.gz .
-          mv /tmp/snapsphere-${{ github.ref_name }}.tar.gz .
-          sha256sum snapsphere-${{ github.ref_name }}.tar.gz > snapsphere-${{ github.ref_name }}.sha256
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+          mkdir output
+          git archive --prefix="SnapSphere-$GITHUB_REF_NAME/" -o "output/SnapSphere-$GITHUB_REF_NAME-source.tar.gz" HEAD
+          (cd frontend/dist && zip -qr "../../output/SnapSphere-$GITHUB_REF_NAME-Web.zip" .)
+          (cd frontend/public && zip -qr "../../output/SnapSphere-$GITHUB_REF_NAME-Brand.zip" brand icon*)
+      - uses: actions/upload-artifact@v4
         with:
-          files: |
-            snapsphere-${{ github.ref_name }}.tar.gz
-            snapsphere-${{ github.ref_name }}.sha256
-          generate_release_notes: true
+          name: SnapSphere-Web
+          path: output/*
+          if-no-files-found: error
+  native:
+    uses: ./.github/workflows/packages.yml
+  publish:
+    needs: [verify, native]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: output
+          merge-multiple: true
+      - name: Checksum and publish verified files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd output
+          mv ./*.apk "SnapSphere-$GITHUB_REF_NAME-Android-debug.apk"
+          sha256sum * > "SnapSphere-$GITHUB_REF_NAME.sha256"
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "SnapSphere $GITHUB_REF_NAME" --prerelease --generate-notes --notes "The Web archive requires the SnapSphere API on the same HTTPS site. See the README for setup and signing status." ./*

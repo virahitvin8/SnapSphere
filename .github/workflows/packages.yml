@@ -1,0 +1,66 @@
+name: Native packages
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, name: Windows, file: 'dist/*.exe' }
+          - { os: macos-latest, name: macOS, file: 'dist/*.dmg' }
+          - { os: ubuntu-latest, name: Linux, file: 'dist/*.AppImage' }
+          - { os: ubuntu-latest, name: Android-APK, file: 'build/outputs/apk/debug/*.apk' }
+          - { os: macos-latest, name: iOS, file: 'dist/SnapSphere-unsigned.ipa' }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: packaging
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: packaging/package-lock.json
+      - run: npm ci
+      - run: node --test check.cjs
+      - if: matrix.name != 'Android-APK' && matrix.name != 'iOS'
+        run: npm run desktop
+      - if: matrix.name == 'Android-APK'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - if: matrix.name == 'Android-APK'
+        uses: android-actions/setup-android@v3
+      - if: matrix.name == 'Android-APK'
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - if: matrix.name == 'Android-APK'
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          gradle assembleDebug
+      - if: matrix.name == 'iOS'
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          xcodebuild -project SnapSphere.xcodeproj -scheme SnapSphere -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+          mkdir -p dist/Payload
+          cp -R build/Build/Products/Release-iphoneos/SnapSphere.app dist/Payload/
+          cd dist
+          ditto -c -k --keepParent Payload SnapSphere-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SnapSphere-${{ matrix.name }}
+          path: packaging/${{ matrix.file }}
+          if-no-files-found: error

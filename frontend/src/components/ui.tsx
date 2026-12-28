@@ -112,8 +112,8 @@ const BUTTON_VARIANT_STYLES: Record<NonNullable<ButtonProps['variant']>, string>
 };
 
 const BUTTON_SIZE_STYLES: Record<NonNullable<ButtonProps['size']>, string> = {
-  sm: 'min-h-[36px] px-3 py-1.5 text-[13px] gap-1.5',
-  md: 'min-h-[40px] px-4 py-2 text-[14px] gap-2',
+  sm: 'min-h-[44px] sm:min-h-[36px] px-3 py-1.5 text-[13px] gap-1.5',
+  md: 'min-h-[44px] sm:min-h-[40px] px-4 py-2 text-[14px] gap-2',
   lg: 'min-h-[44px] px-5 py-2.5 text-[15px] gap-2',
 };
 
@@ -134,7 +134,7 @@ export function Button({
       type={type}
       disabled={disabled || loading}
       className={cn(
-        'inline-flex shrink-0 cursor-pointer items-center justify-center rounded-[8px] border font-medium whitespace-nowrap transition-colors duration-150 ease-out disabled:cursor-not-allowed disabled:opacity-55',
+        'inline-flex max-w-full cursor-pointer items-center justify-center rounded-[8px] border font-medium text-center wrap-anywhere transition-colors duration-150 ease-out disabled:cursor-not-allowed disabled:opacity-55',
         BUTTON_VARIANT_STYLES[variant],
         BUTTON_SIZE_STYLES[size],
         className
@@ -532,7 +532,7 @@ export function Modal({
             exit={{ opacity: 0, y: 6, scale: 0.985 }}
             transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
             className={cn(
-              'relative z-10 w-full rounded-[12px] border border-[#E0D6EA] bg-white shadow-xl',
+              'relative z-10 max-h-[calc(100dvh-2rem)] w-full overflow-y-auto overscroll-contain rounded-[12px] border border-[#E0D6EA] bg-white shadow-xl',
               MODAL_SIZE_STYLES[size]
             )}
           >
@@ -612,8 +612,8 @@ export function PageHeader({
           ))}
         </nav>
       )}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="min-w-0">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0 flex-[1_1_26rem]">
           <h1 className="font-serif-studio text-[28px] sm:text-[34px] font-medium leading-[1.18] tracking-[-0.015em] text-[#241238]">
             {title}
           </h1>
@@ -623,7 +623,7 @@ export function PageHeader({
             </p>
           )}
         </div>
-        {actions && <div className="flex shrink-0 flex-wrap items-center gap-3">{actions}</div>}
+        {actions && <div className="flex max-w-full flex-wrap items-center gap-2 sm:gap-3">{actions}</div>}
       </div>
     </header>
   );

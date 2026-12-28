@@ -180,7 +180,7 @@ export function AppShell({ children }: AppShellProps) {
   }
 
   const sidebarContent = (
-    <div className="flex h-full flex-col bg-[#241238] text-[#F8F5EF]">
+    <div className="flex h-full flex-col overflow-y-auto bg-[#241238] text-[#F8F5EF]">
       {/* Brand Header */}
       <div className="flex items-center justify-between border-b border-[#4D2F6E] px-5 py-5">
         <Link
@@ -188,13 +188,7 @@ export function AppShell({ children }: AppShellProps) {
           onClick={() => setDrawerOpen(false)}
           className="flex items-center gap-3 focus-visible:outline-2 focus-visible:outline-[#C8A45D]"
         >
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#241238]">
-            <img
-              src="/brand/snapsphere-icon.svg"
-              alt=""
-              className="h-10 w-10 shrink-0 object-contain"
-            />
-          </span>
+          <img src="/icon.svg" alt="" width="32" height="32" className="shrink-0" onError={e => { e.currentTarget.hidden = true; }} />
           <div>
             <div className="font-serif-studio text-[21px] font-medium leading-none text-[#F8F5EF]">
               SnapSphere
@@ -208,7 +202,7 @@ export function AppShell({ children }: AppShellProps) {
           type="button"
           onClick={() => setDrawerOpen(false)}
           aria-label="Close navigation menu"
-          className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-[8px] text-[#D7CCE3] hover:bg-[#31194A] hover:text-[#F8F5EF] lg:hidden"
+          className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-[8px] text-[#D7CCE3] hover:bg-[#31194A] hover:text-[#F8F5EF] xl:hidden"
         >
           <X className="h-5 w-5" aria-hidden="true" />
         </button>
@@ -239,7 +233,7 @@ export function AppShell({ children }: AppShellProps) {
       )}
 
       {/* Navigation Links */}
-      <nav aria-label="Studio navigation" className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+      <nav aria-label="Studio navigation" className="flex-1 space-y-5 px-3 py-4">
         {navGroups.map((group) => (
           <div key={group.title}>
             <div className="px-3 pb-1.5 text-[12px] font-medium text-[#D7CCE3]">
@@ -366,13 +360,13 @@ export function AppShell({ children }: AppShellProps) {
   return (
     <div className="flex min-h-screen bg-[#F8F5EF] text-[#241238]">
       {/* Desktop Sticky Sidebar */}
-      <aside className="hidden lg:sticky lg:top-0 lg:block lg:h-screen lg:w-[272px] lg:shrink-0">
+      <aside className="hidden xl:sticky xl:top-0 xl:block xl:h-dvh xl:w-[272px] xl:shrink-0">
         {sidebarContent}
       </aside>
 
       {/* Mobile Slide-Over Drawer */}
       {drawerOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
+        <div className="fixed inset-0 z-50 flex xl:hidden">
           <div
             className="fixed inset-0 bg-[#241238]/55"
             onClick={() => setDrawerOpen(false)}
@@ -388,25 +382,25 @@ export function AppShell({ children }: AppShellProps) {
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Context Bar */}
         <header className="sticky top-0 z-30 border-b border-[#E0D6EA] bg-[#F8F5EF]/95 backdrop-blur-xs">
-          <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-10">
+          <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6 xl:px-10">
             <div className="flex min-w-0 items-center gap-3">
               <button
                 type="button"
                 onClick={() => setDrawerOpen(true)}
                 aria-label="Open studio navigation"
-                className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[#C9BBD8] bg-white text-[#241238] hover:bg-[#F2ECF8] lg:hidden"
+                className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[#C9BBD8] bg-white text-[#241238] hover:bg-[#F2ECF8] xl:hidden"
               >
                 <Menu className="h-5 w-5" aria-hidden="true" />
               </button>
               <div className="min-w-0">
                 <div className="flex items-center gap-2 text-[13px] text-[#594B69]">
-                  <span className="font-medium text-[#241238]">
+                  <span className="truncate font-medium text-[#241238]">
                     {selectedEvent ? selectedEvent.title : 'SnapSphere Studio'}
                   </span>
                   {selectedEvent && (
                     <>
-                      <span aria-hidden="true">·</span>
-                      <span className="truncate">
+                      <span className="hidden sm:inline" aria-hidden="true">·</span>
+                      <span className="hidden truncate sm:inline">
                         {selectedEvent.custom_function_label || selectedEvent.function_type}
                       </span>
                     </>
@@ -457,15 +451,16 @@ export function AppShell({ children }: AppShellProps) {
           </div>
 
           {/* Mobile Horizontal Scrollable Nav Strip */}
-          <div className="flex items-center gap-2 overflow-x-auto border-t border-[#E0D6EA] px-4 py-2 lg:hidden">
+          <div className="hidden sm:flex items-center gap-2 overflow-x-auto border-t border-[#E0D6EA] px-4 py-2 xl:hidden">
             {flatNavItems.map((item) => {
               const active = isEntryActive(item);
               return (
                 <Link
                   key={item.id}
+                  aria-current={active ? 'page' : undefined}
                   to={item.to}
                   className={cn(
-                    'inline-flex min-h-[34px] shrink-0 items-center rounded-full border px-3 py-1 text-[13px] font-medium whitespace-nowrap transition-colors',
+                    'inline-flex min-h-[40px] shrink-0 items-center rounded-full border px-3 py-1 text-[13px] font-medium whitespace-nowrap transition-colors',
                     active
                       ? 'border-[#513078] bg-[#513078] text-white'
                       : 'border-[#C9BBD8] bg-white text-[#241238] hover:bg-[#F2ECF8]'
@@ -479,7 +474,7 @@ export function AppShell({ children }: AppShellProps) {
         </header>
 
         {/* Page Container */}
-        <main className="mx-auto w-full max-w-[1320px] flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-10">
+        <main className="mx-auto w-full max-w-[1320px] flex-1 px-4 py-6 sm:px-6 sm:py-8 xl:px-10">
           {children}
         </main>
       </div>

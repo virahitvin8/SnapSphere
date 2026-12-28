@@ -396,6 +396,18 @@ def test_chunked_upload_resume_sha256_dedup_and_magic_bytes(api_client: tuple[Te
     assert comp4.status_code == 200, comp4.text
     assert comp4.json()["media"]["sha256_checksum"] == sha_g4
 
+    retry = client.post(
+        f"/api/uploads/{event['id']}/complete/{uid4}",
+        headers=headers, json={"sha256_checksum": sha_g4},
+    )
+    assert retry.status_code == 200
+    assert retry.json()["media"]["id"] == comp4.json()["media"]["id"]
+    late = client.put(
+        f"/api/uploads/{event['id']}/chunk/{uid4}?chunk_index=0",
+        headers=headers, content=chunk0,
+    )
+    assert late.status_code == 409
+
     # Processing endpoint shows ready + faces
     proc = client.get(f"/api/events/{event['id']}/processing", headers=headers)
     assert proc.status_code == 200
@@ -418,6 +430,22 @@ def test_chunked_upload_resume_sha256_dedup_and_magic_bytes(api_client: tuple[Te
     assert dup_init.status_code == 200
     assert dup_init.json()["duplicate"] is True
     assert dup_init.json()["upload_required"] is False
+
+    # A valid digest must not allow a larger file than the quota check covered.
+    base = f"/api/uploads/{event['id']}"
+    oversized = client.post(f"{base}/init", headers=headers, json={
+        "batch_id": batch_id, "original_filename": "size.jpg",
+        "mime_type": "image/jpeg", "file_size_bytes": len(raw_bytes) - 1,
+        "sha256_checksum": sha256, "total_chunks": 2,
+    })
+    assert oversized.status_code == 201
+    uid = oversized.json()["upload_id"]
+    for index, part in enumerate((chunk0, chunk1)):
+        sent = client.put(f"{base}/chunk/{uid}?chunk_index={index}", headers=headers, content=part)
+        assert sent.status_code == 200
+    mismatch = client.post(f"{base}/complete/{uid}", headers=headers, json={"sha256_checksum": sha256})
+    assert mismatch.status_code == 400
+    assert mismatch.json()["error"]["code"] == "SIZE_MISMATCH"
 
     # Fake JPEG magic bytes rejected
     fake_upload = client.post(

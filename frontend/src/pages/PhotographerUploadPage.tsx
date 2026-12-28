@@ -978,7 +978,7 @@ export function PhotographerUploadPage() {
       <PageHeader
         breadcrumbs={[{ label: 'Production', to: '/' }, { label: 'Photographer upload' }]}
         title={`Upload media for ${selectedEvent.title}`}
-        description="Original JPG, PNG, and MP4 files are preserved byte-for-byte in 2 MB resumable chunks with automatic SHA-256 deduplication."
+        description="Choose JPG, PNG or MP4 files. Uploads can resume, and duplicates are skipped."
         actions={
           <>
             <Button
@@ -1003,14 +1003,14 @@ export function PhotographerUploadPage() {
 
       {/* Active Queue Counts Strip */}
       <Panel noPadding>
-        <div className="grid grid-cols-2 divide-y divide-[#e5dde8] sm:grid-cols-5 sm:divide-x sm:divide-y-0">
+        <div className="grid grid-cols-2 divide-y divide-border md:grid-cols-5 md:divide-x md:divide-y-0">
           <div className="p-4 sm:p-5">
             <p className="text-[12px] font-medium text-[#5f566b]">Queued</p>
             <p className="font-mono-studio mt-1.5 text-[24px] font-semibold leading-none text-[#251d31]">
               {queueCounts.queued + queueCounts.paused}
             </p>
           </div>
-          <div className="border-l border-[#e5dde8] p-4 sm:border-l-0 sm:p-5">
+          <div className="border-l border-border p-4 md:border-l-0 sm:p-5">
             <p className="text-[12px] font-medium text-[#5f566b]">Uploading</p>
             <p className="font-mono-studio mt-1.5 text-[24px] font-semibold leading-none text-[#593c76]">
               {queueCounts.uploading}
@@ -1022,13 +1022,13 @@ export function PhotographerUploadPage() {
               {queueCounts.uploaded}
             </p>
           </div>
-          <div className="border-l border-[#e5dde8] p-4 sm:border-l-0 sm:p-5">
+          <div className="border-l border-border p-4 md:border-l-0 sm:p-5">
             <p className="text-[12px] font-medium text-[#5f566b]">Duplicates skipped</p>
             <p className="font-mono-studio mt-1.5 text-[24px] font-semibold leading-none text-[#6e4814]">
               {queueCounts.duplicate}
             </p>
           </div>
-          <div className="col-span-2 p-4 sm:col-span-1 sm:p-5">
+          <div className="col-span-2 p-4 md:col-span-1 sm:p-5">
             <p className="text-[12px] font-medium text-[#5f566b]">Failed</p>
             <p className="font-mono-studio mt-1.5 text-[24px] font-semibold leading-none text-[#8e2334]">
               {queueCounts.failed}

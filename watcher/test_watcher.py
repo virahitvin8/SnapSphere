@@ -658,6 +658,21 @@ class CardWatcherTestCase(unittest.TestCase):
             data,
         )
 
+    def test_refresh_rejects_changed_event(self) -> None:
+        token = "ss_inv_photographer_secret_7890"
+        config = card_watcher.WatcherConfig(
+            api_url=self.api_url, token=token, watch_dir=self.watch_dir,
+            label="Refresh", state_db=self.state_db,
+        )
+        watcher = card_watcher.CardWatcher(config)
+        try:
+            watcher.authenticate()
+            self.backend.tokens[token]["event_id"] = "evt-beta-002"
+            with self.assertRaises(card_watcher.AuthError):
+                watcher.authenticate()
+        finally:
+            watcher.close()
+
     def test_resume_after_interrupted_state(self) -> None:
         data = b"\xff\xd8\xff\xe0" + os.urandom(3496)  # 3500 bytes -> 4 chunks (0,1,2,3)
         sha = hashlib.sha256(data).hexdigest()

@@ -8,27 +8,13 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'autoUpdate',
-      includeAssets: ['assets/floral-frame.png', 'brand/snapsphere-icon.svg'],
-      manifest: {
-        name: 'SnapSphere',
-        short_name: 'SnapSphere',
-        description: 'Scan · View · Download — Your function. Your memories. In your hands.',
-        theme_color: '#241238',
-        background_color: '#F8F5EF',
-        display: 'standalone',
-        start_url: '/',
-        icons: [
-          {
-            src: '/brand/snapsphere-icon.svg',
-            sizes: 'any',
-            type: 'image/svg+xml',
-            purpose: 'any',
-          },
-        ],
-      },
-      workbox: {
-        navigateFallbackDenylist: [/^\/api/],
+      strategies: 'injectManifest',
+      srcDir: 'public',
+      filename: 'sw.js',
+      injectRegister: false,
+      manifest: false,
+      injectManifest: {
+        globPatterns: ['index.html', 'assets/*-????????.{js,css}', 'manifest.webmanifest', 'icon*.{svg,png}'],
       },
     }),
   ],

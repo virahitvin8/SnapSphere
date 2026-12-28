@@ -352,6 +352,9 @@ async def upload_chunk(
             message="Chunk upload session not found.",
         )
 
+    if asset.processing_status not in ("created", "uploading"):
+        raise SnapSphereError(status_code=409, code="UPLOAD_CLOSED", message="Upload session is closed.")
+
     if chunk_index >= asset.total_chunks:
         raise SnapSphereError(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -381,7 +384,7 @@ async def upload_chunk(
         )
 
     settings = get_settings()
-    if len(chunk_bytes) > settings.max_upload_file_bytes:
+    if len(chunk_bytes) > min(settings.max_upload_file_bytes, asset.file_size_bytes):
         raise SnapSphereError(
             status_code=status.HTTP_413_PAYLOAD_TOO_LARGE,
             code="PAYLOAD_TOO_LARGE",
@@ -432,6 +435,14 @@ async def complete_chunked_upload(
             message="Upload session not found.",
         )
 
+    # A lost completion response can cause a retry after the parts are gone.
+    if asset.processing_status not in ("created", "uploading"):
+        if asset.processing_status == "failed":
+            raise SnapSphereError(status_code=409, code="UPLOAD_CLOSED", message="Reinitialize failed upload.")
+        if payload and payload.sha256_checksum and payload.sha256_checksum.strip().lower() != asset.sha256_checksum.lower():
+            raise SnapSphereError(status_code=400, code="CHECKSUM_MISMATCH", message="Checksum differs from upload.")
+        return {"media": media_to_dto(asset)}
+
     storage = get_local_storage()
     actual_size, actual_sha256, dest_path = storage.assemble_chunks(
         upload_id,
@@ -451,6 +462,13 @@ async def complete_chunked_upload(
                 code="CHECKSUM_MISMATCH",
                 message="Provided completion SHA-256 checksum does not match upload session.",
             )
+
+    if actual_size != asset.file_size_bytes:
+        storage.delete_key(asset.original_storage_key)
+        asset.processing_status = "failed"
+        asset.processing_error = "Assembled size differs from initialized upload."
+        await db.commit()
+        raise SnapSphereError(status_code=400, code="SIZE_MISMATCH", message=asset.processing_error)
 
     if actual_sha256 != expected_sha256:
         storage.delete_key(asset.original_storage_key)

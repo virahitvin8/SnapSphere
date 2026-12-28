@@ -914,6 +914,8 @@ class CardWatcher:
     def authenticate(self) -> AuthSession:
         """Verify photographer invite token and store scoped JWT session."""
         session = self.client.verify_invite_token(self.config.token)
+        if self._session is not None and session.event_id != self._session.event_id:
+            raise AuthError("Invite event changed during authentication. Restart the watcher.")
         self._session = session
         self.logger.info(
             'Authenticated with token %s for event "%s" (%s)',

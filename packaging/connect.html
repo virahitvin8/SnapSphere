@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'">
+<title>Connect to SnapSphere</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#241238;color:#f8f5ef;font:17px/1.5 system-ui}
+form{width:min(90%,420px);padding:24px}h1{font:42px Georgia;margin:0}p{color:#e9e0f1}
+input,button{width:100%;font:inherit;padding:14px;border:none;border-radius:9px;margin:8px 0 16px}
+button{background:#c8a45d;color:#241238;font-weight:bold}
+</style>
+<form><svg xmlns="http://www.w3.org/2000/svg" width="86" height="86" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+<title id="title">SnapSphere brand icon</title>
+<defs><linearGradient id="gold" x1=".08" y1=".08" x2=".92" y2=".92"><stop offset="0" stop-color="#E8D4A4"/><stop offset=".5" stop-color="#C8A45D"/><stop offset="1" stop-color="#A77C35"/></linearGradient><linearGradient id="plum" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#513078"/><stop offset="1" stop-color="#241238"/></linearGradient></defs>
+<circle cx="256" cy="256" r="239" fill="#241238"/><circle cx="256" cy="256" r="220" fill="none" stroke="url(#gold)" stroke-width="5"/><circle cx="256" cy="256" r="196" fill="url(#plum)" stroke="#C8A45D" stroke-width="4"/>
+<g fill="none" stroke="url(#gold)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"><path d="M168 160 C216 112 294 112 345 160 C366 180 380 208 378 236"/><path d="M380 278 C368 346 310 394 242 393 C205 392 172 376 149 349"/><path d="M126 292 C105 231 131 171 180 143"/></g>
+<g fill="#C8A45D" stroke="#F4E5C2" stroke-width="4" stroke-linejoin="round"><path d="M233 151 C283 139 331 166 350 211 C358 232 352 251 334 265 L275 310 C258 323 232 313 230 292 L223 203 C221 179 221 158 233 151Z"/><path d="M352 288 C361 333 332 372 289 384 C270 389 253 376 256 356 L263 291 C265 271 283 259 301 270Z" fill="#A77C35"/><path d="M160 283 C144 240 166 195 205 176 C224 167 244 181 241 202 L234 299 C232 323 207 337 190 322Z" fill="#E4CD98"/></g>
+<circle cx="256" cy="256" r="43" fill="#241238" stroke="#F4E5C2" stroke-width="6"/><circle cx="256" cy="256" r="16" fill="url(#gold)"/><path d="M256 190 V207 M322 256 H305 M256 322 V305 M190 256 H207" stroke="#F8F5EF" stroke-width="6" stroke-linecap="round"/>
+<path d="M405 130 C454 173 462 235 427 289 C407 319 379 339 349 348" fill="none" stroke="url(#gold)" stroke-width="6" stroke-linecap="round"/><circle cx="427" cy="289" r="10" fill="#C8A45D"/><path d="M103 224 C86 173 111 119 160 95" fill="none" stroke="#C8A45D" stroke-width="6" stroke-linecap="round"/><circle cx="160" cy="95" r="9" fill="#E8D4A4"/>
+</svg><h1>SnapSphere</h1><p>Enter the HTTPS address of your trusted SnapSphere server.</p>
+<label>Server address<input type="url" required placeholder="https://photos.example.org" autocomplete="off"></label>
+<button>Connect</button><output role="alert"></output></form>
+<script>
+const input = document.querySelector('input')
+try { input.value = localStorage.server || '' } catch {}
+document.querySelector('form').onsubmit = event => {
+  event.preventDefault()
+  try {
+    const url = new URL(input.value.trim())
+    if (url.protocol !== 'https:' || url.username || url.password || url.href !== url.origin + '/') throw Error()
+    try { localStorage.server = url.origin } catch {}
+    location.replace(url.href)
+  } catch {
+    document.querySelector('output').textContent = 'Use an HTTPS origin without a path, credentials, query or fragment.'
+  }
+}
+</script></html>

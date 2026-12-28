@@ -11,6 +11,28 @@ The SnapSphere identity uses the Royal Plum × Champagne Gold palette. Approved 
 
 ---
 
+[![Build status](https://github.com/virahitvin8/SnapSphere/actions/workflows/ci.yml/badge.svg)](https://github.com/virahitvin8/SnapSphere/actions/workflows/ci.yml)
+
+## Install and update
+
+[Download SnapSphere beta packages](https://github.com/virahitvin8/SnapSphere/releases) · [Monitor builds](https://github.com/virahitvin8/SnapSphere/actions)
+
+One app serves hosts at `/host`, photographers at `/photographer` and guests via their event QR. For the simplest installation open your organiser’s HTTPS site and use Install App or Add to Home Screen. A camera or general QR reader can open the link. Payment-only scanners may reject web links.
+
+Windows EXE, macOS DMG, Linux AppImage, Android debug APK and unsigned iOS IPA are developer previews. Connect only to a trusted SnapSphere HTTPS server. Desktop builds have no publisher signature. The IPA requires Apple signing before installation. Android debug keys can change between builds. Keep the same signing identity for native upgrades.
+
+Hosted web changes arrive on the next online page load. The installed web app checks for updates on launch, resume, reconnect and every 15 minutes while visible. Active uploads continue without a forced reload. Native shell changes require a new signed build.
+
+### Run a single-site server
+
+Build the root Dockerfile with `docker build -t snapsphere .`. Use a private runtime env file based on `backend/.env.example`. Set a unique random JWT secret, the public HTTPS origin for FRONTEND_ORIGIN and CORS_ORIGINS, and the database and storage settings. Keep credentials outside the build context. For a local smoke test use:
+
+```sh
+docker run --rm --env-file backend/.env -p 127.0.0.1:8000:8000 -v snapsphere-data:/srv/backend/data -v snapsphere-media:/srv/backend/storage snapsphere
+```
+
+For public use, configure TLS at a reverse proxy, verify /api/health and a guest link, then replace the image at the same origin for each update. Keep the volumes. The Web zip can also be extracted to frontend/dist beside the backend before starting FastAPI. A static site alone cannot run uploads or face search.
+
 ## What SnapSphere Does
 
 1. **Any Function, Live or Archived:** Create live projects for weddings, receptions, engagements, birthdays, baby showers, corporate summits, and festivals — or import past events directly from a USB pen drive into **Past Events / Memory Archive**.

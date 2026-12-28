@@ -2,6 +2,14 @@
 
 All notable changes to SnapSphere are documented in this file.
 
+## [0.1.1-beta] - 2026-12-28
+
+### Added & Changed
+- **Supabase PostgreSQL + `pgvector` Integration:** Added dual-dialect SQLAlchemy types (`UUIDVariant`, `DateStringVariant`, `Vector128Variant` bound to `extensions.vector(128)`), `asyncpg` + `pgvector` driver normalization for IPv4 Session Pooler (`:5432`) with TLS, and versioned `supabase/migrations/` (`snapsphere_01` through `snapsphere_04`).
+- **Hardened Database Security (`postgres_pgvector.sql` & `supabase/migrations/`):** Moved vector search RPCs (`match_event_faces`, `match_host_archive_faces`) and RLS predicates into non-exposed `private` schema with caller checks, qualified `extensions.vector(128)` and `OPERATOR(extensions.<=>)`, replaced guest `search_sessions` `FOR UPDATE` with `FOR DELETE` so matched media IDs are immutable, added `protect_user_privileged_columns` trigger against self-escalation, and restricted `anon` Data API grants.
+- **Free Cloud Storage (`SupabaseStorage`):** Added private-bucket `snapsphere-media` (`250 MB` limit, zero public read) adapter in `storage_service.py`, upload/download/ZIP/delete routes, and **Sync Supabase** UI in `StorageBackupPage.tsx`.
+- **Frontend Supabase SDK & Mobile HTTPS Guide:** Added `frontend/src/lib/supabase.ts` (`@supabase/supabase-js`), `frontend/.env.example`, and free OpenSSH `localhost.run` / Android `adb reverse` HTTPS phone-testing instructions in `docs/USER_GUIDE_LIVE_AND_ARCHIVE.md`.
+
 ## [0.1.0-beta] - 2026-12-28
 
 ### Added

@@ -24,6 +24,7 @@ from app.services.media_service import (
 from app.services.storage_service import (
     CloudflareR2Storage,
     LocalPrivateStorage,
+    SupabaseStorage,
     build_media_keys,
     get_local_storage,
 )
@@ -211,6 +212,13 @@ async def process_media_asset(media_id: str, event_id: str) -> None:
                 fd_path.write_bytes(raw)
                 tmp_download_path = fd_path
                 orig_path = fd_path
+            elif asset.storage_provider == "supabase":
+                supa = SupabaseStorage(settings)
+                raw = await supa.get_bytes(asset.original_storage_key)
+                fd_path = Path(tempfile.gettempdir()) / f"ss_supa_{asset.id}"
+                fd_path.write_bytes(raw)
+                tmp_download_path = fd_path
+                orig_path = fd_path
             else:
                 raise FileNotFoundError(f"Original media object missing: {asset.original_storage_key}")
 
@@ -243,6 +251,11 @@ async def process_media_asset(media_id: str, event_id: str) -> None:
                 if r2.is_configured():
                     await r2.put_bytes(thumb_key, thumb_bytes, content_type="image/jpeg")
                     await r2.put_bytes(preview_key, preview_bytes, content_type="image/jpeg")
+            elif asset.storage_provider == "supabase":
+                supa = SupabaseStorage(settings)
+                if supa.is_configured():
+                    await supa.put_bytes(thumb_key, thumb_bytes, content_type="image/jpeg")
+                    await supa.put_bytes(preview_key, preview_bytes, content_type="image/jpeg")
 
             asset.thumbnail_storage_key = thumb_key
             asset.preview_storage_key = preview_key
@@ -301,6 +314,7 @@ async def process_media_asset(media_id: str, event_id: str) -> None:
                         event_id=event_id,
                         media_id=asset.id,
                         face_index=f_idx,
+                        embedding=emb.tolist() if settings.is_postgres else None,
                         embedding_blob=emb.tobytes(),
                         embedding_dim=128,
                         bbox_json=bbox_json,

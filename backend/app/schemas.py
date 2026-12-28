@@ -60,7 +60,7 @@ VALID_GUEST_BG_PRESETS = (
 )
 VALID_TEXT_ORDERS = ("names_first", "event_first", "welcome_first", "scan_first")
 VALID_NOTICE_MODES = ("auto", "manual")
-VALID_STORAGE_PROVIDERS = ("local", "r2", "google_drive")
+VALID_STORAGE_PROVIDERS = ("local", "r2", "google_drive", "supabase")
 
 BANNER_DEFAULT_PALETTES: dict[str, dict[str, str]] = {
     "royal_purple_gold": {
@@ -264,7 +264,7 @@ class CreateEventRequest(BaseModel):
     gallery_browse_enabled: bool = False
     strict_face_isolation: bool = True
     pin: str | None = None
-    storage_provider: Literal["local", "r2", "google_drive"] = "local"
+    storage_provider: Literal["local", "r2", "google_drive", "supabase"] = "local"
     retention_days: int = Field(default=30, ge=1, le=3650)
 
     @field_validator("pin")
@@ -306,7 +306,7 @@ class UpdateEventRequest(BaseModel):
     gallery_browse_enabled: bool | None = None
     strict_face_isolation: bool | None = None
     pin: str | None = None
-    storage_provider: Literal["local", "r2", "google_drive"] | None = None
+    storage_provider: Literal["local", "r2", "google_drive", "supabase"] | None = None
     drive_folder_id: str | None = Field(default=None, max_length=256)
     retention_days: int | None = Field(default=None, ge=1, le=3650)
 
@@ -404,7 +404,7 @@ class GoogleDriveCallbackRequest(BaseModel):
 
 
 class BackupSyncRequest(BaseModel):
-    target_provider: Literal["google_drive", "local"] = "google_drive"
+    target_provider: Literal["google_drive", "local", "supabase"] = "google_drive"
     drive_folder_name: str | None = Field(default=None, max_length=160)
 
 

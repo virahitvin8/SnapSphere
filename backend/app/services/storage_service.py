@@ -461,5 +461,73 @@ class GoogleDriveStorage:
             return str(resp.json()["id"])
 
 
+class SupabaseStorage:
+    """Supabase Storage private-bucket adapter over Storage REST API (Free 1 GB+ tier)."""
+
+    REQUIRED_ENV = ["SUPABASE_URL", "SUPABASE_SECRET_KEY"]
+
+    def __init__(self, settings: Settings | None = None) -> None:
+        self.settings = settings or get_settings()
+
+    def is_configured(self) -> bool:
+        return bool(self.settings.supabase_url and self.settings.supabase_secret_key)
+
+    def ensure_configured(self) -> None:
+        missing = []
+        if not self.settings.supabase_url:
+            missing.append("SUPABASE_URL")
+        if not self.settings.supabase_secret_key:
+            missing.append("SUPABASE_SECRET_KEY")
+        if missing:
+            raise StorageProviderNotConfiguredError(
+                provider="supabase",
+                required_env=missing,
+                message=(
+                    "Supabase Secret Key is not configured in server environment. "
+                    "Add SUPABASE_SECRET_KEY to backend/.env from your Supabase API keys page."
+                ),
+            )
+
+    @property
+    def _headers(self) -> dict[str, str]:
+        self.ensure_configured()
+        key = self.settings.supabase_secret_key or ""
+        return {
+            "Authorization": f"Bearer {key}",
+            "apikey": key,
+        }
+
+    def _object_url(self, key: str) -> str:
+        base = (self.settings.supabase_url or "").rstrip("/")
+        bucket = quote(self.settings.supabase_storage_bucket or "snapsphere-media", safe="")
+        encoded_key = "/".join(quote(part, safe="") for part in key.lstrip("/").split("/"))
+        return f"{base}/storage/v1/object/{bucket}/{encoded_key}"
+
+    async def put_bytes(self, key: str, data: bytes, content_type: str = "application/octet-stream") -> None:
+        url = self._object_url(key)
+        headers = {
+            **self._headers,
+            "Content-Type": content_type,
+            "x-upsert": "true",
+        }
+        async with httpx.AsyncClient(timeout=120.0) as client:
+            resp = await client.post(url, content=data, headers=headers)
+            resp.raise_for_status()
+
+    async def get_bytes(self, key: str) -> bytes:
+        url = self._object_url(key)
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            resp = await client.get(url, headers=self._headers)
+            resp.raise_for_status()
+            return resp.content
+
+    async def delete_object(self, key: str) -> None:
+        url = self._object_url(key)
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.delete(url, headers=self._headers)
+            if resp.status_code not in (200, 204, 404):
+                resp.raise_for_status()
+
+
 def get_local_storage() -> LocalPrivateStorage:
     return LocalPrivateStorage(get_settings().storage_local_dir)

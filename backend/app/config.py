@@ -54,12 +54,19 @@ class Settings(BaseSettings):
     face_search_rate_limit_window_seconds: int = 60
 
     # Storage & Limits
-    storage_provider_default: Literal["local", "r2", "google_drive"] = "local"
+    storage_provider_default: Literal["local", "r2", "google_drive", "supabase"] = "local"
     storage_local_dir: Path = Field(default_factory=lambda: BACKEND_DIR / "storage")
     default_storage_quota_bytes: int = 10 * 1024 * 1024 * 1024  # 10 GB
     max_upload_file_bytes: int = 250 * 1024 * 1024  # 250 MB
     max_selfie_bytes: int = 10 * 1024 * 1024  # 10 MB
     chunk_size_bytes: int = 5 * 1024 * 1024  # 5 MB
+
+    # Optional Supabase (Hosted Postgres, Auth JWKS, and Free-Tier Private Storage)
+    supabase_url: str | None = None
+    supabase_publishable_key: str | None = None
+    supabase_jwks_url: str | None = None
+    supabase_secret_key: str | None = None
+    supabase_storage_bucket: str = "snapsphere-media"
 
     # Optional Cloudflare R2
     r2_account_id: str | None = None
@@ -116,7 +123,39 @@ class Settings(BaseSettings):
         if url.startswith(prefix):
             rel = url[len(prefix) :]
             return f"sqlite+aiosqlite:///{(BACKEND_DIR / rel).as_posix()}"
+        if url.startswith("postgresql://"):
+            return url.replace("postgresql://", "postgresql+asyncpg://", 1)
+        if url.startswith("postgres://"):
+            return url.replace("postgres://", "postgresql+asyncpg://", 1)
         return url
+
+    def async_engine_url_and_args(self) -> tuple[str, dict[str, object]]:
+        """Normalize SQLite / asyncpg PostgreSQL URL and driver connection args safely."""
+        from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
+
+        url = self.resolved_database_url
+        if self.is_sqlite:
+            return url, {"check_same_thread": False}
+
+        parsed = urlparse(url)
+        query_pairs = parse_qsl(parsed.query, keep_blank_values=True)
+        filtered_pairs: list[tuple[str, str]] = []
+        ssl_mode_val: str | None = None
+        for k, v in query_pairs:
+            kl = k.lower()
+            if kl in ("sslmode", "ssl"):
+                ssl_mode_val = v.lower()
+            else:
+                filtered_pairs.append((k, v))
+
+        clean_url = urlunparse(parsed._replace(query=urlencode(filtered_pairs)))
+        connect_args: dict[str, object] = {"statement_cache_size": 0}
+        host = (parsed.hostname or "").lower()
+        if ssl_mode_val in ("require", "verify-ca", "verify-full", "true") or (
+            host not in ("localhost", "127.0.0.1", "::1", "postgres", "") and ssl_mode_val != "disable"
+        ):
+            connect_args["ssl"] = "require"
+        return clean_url, connect_args
 
     @property
     def demo_assets_dirs(self) -> list[Path]:

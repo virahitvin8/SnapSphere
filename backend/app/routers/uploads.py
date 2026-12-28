@@ -44,6 +44,7 @@ from app.services.media_service import (
 )
 from app.services.storage_service import (
     CloudflareR2Storage,
+    SupabaseStorage,
     build_media_keys,
     get_local_storage,
 )
@@ -478,6 +479,10 @@ async def complete_chunked_upload(
         r2 = CloudflareR2Storage()
         r2.ensure_configured()
         await r2.put_bytes(asset.original_storage_key, dest_path.read_bytes(), content_type=detected_mime)
+    elif event.storage_provider == "supabase":
+        supa = SupabaseStorage()
+        supa.ensure_configured()
+        await supa.put_bytes(asset.original_storage_key, dest_path.read_bytes(), content_type=detected_mime)
 
     asset.mime_type = detected_mime
     asset.media_type = "video" if detected_mime == "video/mp4" else "photo"
@@ -591,6 +596,10 @@ async def direct_upload(
         r2 = CloudflareR2Storage()
         r2.ensure_configured()
         await r2.put_bytes(orig_key, raw_bytes, content_type=detected_mime)
+    elif event.storage_provider == "supabase":
+        supa = SupabaseStorage()
+        supa.ensure_configured()
+        await supa.put_bytes(orig_key, raw_bytes, content_type=detected_mime)
 
     media_type = "video" if detected_mime == "video/mp4" else "photo"
     clean_name = sanitize_filename(file.filename or f"upload{'.mp4' if media_type == 'video' else '.jpg'}")

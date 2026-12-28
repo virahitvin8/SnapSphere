@@ -45,7 +45,11 @@ from app.schemas import (
 from app.services.cv_pipeline import CV_MODEL_VERSION, FaceAdmissionError
 from app.services.event_helpers import log_activity
 from app.services.media_service import validate_selfie_magic
-from app.services.storage_service import CloudflareR2Storage, get_local_storage
+from app.services.storage_service import (
+    CloudflareR2Storage,
+    SupabaseStorage,
+    get_local_storage,
+)
 from app.services.worker_service import extract_selfie_embedding_sync, match_embeddings_sync
 from app.services.zip_service import (
     build_temp_zip_from_paths,
@@ -339,9 +343,9 @@ async def _match_faces_for_event(
                 text(
                     """
                     SELECT media_id::text, max_similarity, matched_frames_ms
-                    FROM match_event_faces(
+                    FROM private.match_event_faces(
                         CAST(:event_id AS uuid),
-                        CAST(:query_vec AS vector(128)),
+                        CAST(:query_vec AS extensions.vector(128)),
                         :threshold,
                         :model_version,
                         :min_det,
@@ -839,6 +843,8 @@ async def guest_media_thumbnail(
         thumb_bytes = storage.read_bytes(key)
     elif key and asset.storage_provider == "r2":
         thumb_bytes = await CloudflareR2Storage().get_bytes(key)
+    elif key and asset.storage_provider == "supabase":
+        thumb_bytes = await SupabaseStorage().get_bytes(key)
     else:
         raise SnapSphereError(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -896,6 +902,17 @@ async def guest_media_download(
 
     if asset.storage_provider == "r2":
         orig_bytes = await CloudflareR2Storage().get_bytes(asset.original_storage_key)
+        return Response(
+            content=orig_bytes,
+            media_type=asset.mime_type,
+            headers={
+                "Content-Disposition": disposition,
+                "Cache-Control": "private, no-store",
+            },
+        )
+
+    if asset.storage_provider == "supabase":
+        orig_bytes = await SupabaseStorage().get_bytes(asset.original_storage_key)
         return Response(
             content=orig_bytes,
             media_type=asset.mime_type,
@@ -996,6 +1013,14 @@ async def guest_download_zip(
                 import tempfile
 
                 raw = await CloudflareR2Storage().get_bytes(asset.original_storage_key)
+                tmp = Path(tempfile.gettempdir()) / f"ss_zip_item_{asset.id}"
+                tmp.write_bytes(raw)
+                temp_r2_files.append(tmp)
+                entries.append((arcname, tmp))
+            elif asset.storage_provider == "supabase":
+                import tempfile
+
+                raw = await SupabaseStorage().get_bytes(asset.original_storage_key)
                 tmp = Path(tempfile.gettempdir()) / f"ss_zip_item_{asset.id}"
                 tmp.write_bytes(raw)
                 temp_r2_files.append(tmp)

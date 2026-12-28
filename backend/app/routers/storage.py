@@ -33,6 +33,7 @@ from app.services.storage_service import (
     GOOGLE_DRIVE_FILE_SCOPE,
     GoogleDriveStorage,
     StorageProviderNotConfiguredError,
+    SupabaseStorage,
     get_local_storage,
 )
 
@@ -104,6 +105,8 @@ async def get_storage_overview(
         "usage_percent": usage_pct,
         "quota_warning": usage_pct >= 80.0,
         "default_provider": settings.storage_provider_default,
+        "supabase_configured": SupabaseStorage(settings).is_configured(),
+        "supabase_bucket": settings.supabase_storage_bucket,
         "google_drive_connected": bool(user.google_drive_connected),
         "google_drive_email": user.google_drive_email,
         "events": event_rows,
@@ -240,6 +243,31 @@ async def sync_event_backup(
                     file_bytes,
                 )
                 asset.drive_file_id = drive_id
+                synced_count += 1
+            except Exception:
+                failed_count += 1
+    elif target_provider == "supabase":
+        supa = SupabaseStorage()
+        supa.ensure_configured()
+        event.storage_provider = "supabase"
+        for asset in assets:
+            try:
+                if not storage.exists(asset.original_storage_key):
+                    failed_count += 1
+                    continue
+                await supa.put_bytes(
+                    asset.original_storage_key,
+                    storage.read_bytes(asset.original_storage_key),
+                    content_type=asset.mime_type,
+                )
+                for derived_key in (asset.thumbnail_storage_key, asset.preview_storage_key):
+                    if derived_key and storage.exists(derived_key):
+                        await supa.put_bytes(
+                            derived_key,
+                            storage.read_bytes(derived_key),
+                            content_type="image/jpeg",
+                        )
+                asset.storage_provider = "supabase"
                 synced_count += 1
             except Exception:
                 failed_count += 1

@@ -2,7 +2,11 @@
 
 ## Releases
 
-### `v0.1.0-beta` — 2026-12-28 (Local Tag Ready)
+### `v0.1.1-beta` — 2026-12-28
+
+**Summary:** Connected SnapSphere to hosted Supabase PostgreSQL 17.12 + `extensions.vector(128)` (HNSW cosine index), hardened all RLS/RPC/role-escalation policies (`0` Supabase Security Advisor lints), added free-tier private `SupabaseStorage` (`snapsphere-media` bucket) support, added `@supabase/supabase-js` frontend client, and verified live Chrome `getUserMedia` camera capture E2E.
+
+### `v0.1.0-beta` — 2026-12-28
 
 **Summary:** Initial end-to-end build of SnapSphere (*Scan · View · Download*) supporting live event QR photo/video delivery, Past Events / Memory Archive pen-drive imports, configurable Royal Purple × Champagne Gold guest pages & print banners, automated guest notices, zero-dependency photographer SD-card watcher, and strict consent-gated face isolation.
 

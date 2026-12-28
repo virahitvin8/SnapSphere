@@ -47,7 +47,11 @@ from app.schemas import (
 )
 from app.services.banner_pdf_service import generate_banner_pdf, generate_qr_svg
 from app.services.event_helpers import get_event_stats, get_events_stats_map, log_activity
-from app.services.storage_service import CloudflareR2Storage, get_local_storage
+from app.services.storage_service import (
+    CloudflareR2Storage,
+    SupabaseStorage,
+    get_local_storage,
+)
 from app.services.worker_service import recalc_user_storage_used
 
 router = APIRouter(prefix="/api/events", tags=["events"])
@@ -117,6 +121,8 @@ async def create_event(
     """Create a new SnapSphere event with QR slug, banner design, and privacy controls."""
     if payload.storage_provider == "r2":
         CloudflareR2Storage().ensure_configured()
+    elif payload.storage_provider == "supabase":
+        SupabaseStorage().ensure_configured()
 
     slug = await _allocate_unique_slug(db)
     now = utc_now()
@@ -204,6 +210,8 @@ async def update_event(
 
     if payload.storage_provider == "r2":
         CloudflareR2Storage().ensure_configured()
+    elif payload.storage_provider == "supabase":
+        SupabaseStorage().ensure_configured()
 
     simple_fields = (
         "title",
@@ -313,17 +321,24 @@ async def delete_event(
         or 0
     )
 
-    # Best-effort external R2 deletion
+    # Best-effort external R2 / Supabase Storage deletion
     r2 = CloudflareR2Storage()
-    if r2.is_configured():
-        for asset in media_rows:
-            if asset.storage_provider == "r2":
-                for key in (asset.original_storage_key, asset.thumbnail_storage_key, asset.preview_storage_key):
-                    if key:
-                        try:
-                            await r2.delete_object(key)
-                        except Exception:
-                            pass
+    supa = SupabaseStorage()
+    for asset in media_rows:
+        if asset.storage_provider == "r2" and r2.is_configured():
+            for key in (asset.original_storage_key, asset.thumbnail_storage_key, asset.preview_storage_key):
+                if key:
+                    try:
+                        await r2.delete_object(key)
+                    except Exception:
+                        pass
+        elif asset.storage_provider == "supabase" and supa.is_configured():
+            for key in (asset.original_storage_key, asset.thumbnail_storage_key, asset.preview_storage_key):
+                if key:
+                    try:
+                        await supa.delete_object(key)
+                    except Exception:
+                        pass
 
     # Delete local files inside private storage
     storage = get_local_storage()

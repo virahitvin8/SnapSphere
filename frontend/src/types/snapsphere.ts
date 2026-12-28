@@ -91,7 +91,7 @@ export type BannerFontStyle = 'script' | 'editorial' | 'modern' | 'classic';
 
 export type BannerPaperSize = 'A3' | 'A2' | 'A1' | 'tabletop' | 'portrait_2x3';
 
-export type StorageProvider = 'local' | 'r2' | 'google_drive';
+export type StorageProvider = 'local' | 'r2' | 'google_drive' | 'supabase';
 
 export type MediaType = 'photo' | 'video';
 
@@ -891,6 +891,8 @@ export interface StorageOverviewResponse {
   usage_percent: number;
   quota_warning: boolean;
   default_provider: StorageProvider;
+  supabase_configured?: boolean;
+  supabase_bucket?: string;
   google_drive_connected: boolean;
   google_drive_email: string | null;
   events: EventStorageBreakdownDTO[];
@@ -920,7 +922,7 @@ export interface GoogleDriveCallbackResponse {
 }
 
 export interface BackupSyncRequest {
-  target_provider?: 'google_drive' | 'local';
+  target_provider?: 'google_drive' | 'local' | 'supabase';
   drive_folder_name?: string;
 }
 

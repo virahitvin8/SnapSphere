@@ -24,3 +24,21 @@
 4. Review the pre-upload local scan (accepted JPG/PNG/MP4 counts, skipped unsupported files, duplicate filenames, and estimated storage size), then start the resumable upload.
 5. Wait for background face indexing to complete in **Photo Processing**, download the **Import Report** (`JSON` or `CSV`), and click **Publish Archive & Open QR**.
 6. Your archive QR remains live indefinitely regardless of how old the event date is, until you explicitly click **Deactivate QR**.
+
+---
+
+## 3. Testing Live Mobile Camera (`getUserMedia`) & Phone QR Scans (Free HTTPS)
+
+Mobile Safari and Chrome block live camera access (`navigator.mediaDevices.getUserMedia`) on plain `http://192.168...` LAN URLs. Use a free HTTPS tunnel or Android USB forwarding when testing from a real phone:
+
+1. Build or run SnapSphere locally on port `8000` (backend serving built `frontend/dist` or Vite on `5173`):
+   ```powershell
+   cd backend
+   .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+   ```
+2. Open a free CA-signed HTTPS tunnel using Windows built-in OpenSSH (no paid service needed):
+   ```powershell
+   ssh -R 80:localhost:8000 nokey@localhost.run
+   ```
+3. Copy the printed `https://...lhr.life` URL, set `FRONTEND_ORIGIN=https://<that-url>` when starting the backend (so generated QR codes encode the public HTTPS link), scan the venue poster with any phone camera, and test live selfie camera capture directly.
+4. Alternative for Android USB debugging (when `adb` is installed): run `adb reverse tcp:8000 tcp:8000` and open `http://localhost:8000` on Android Chrome (`localhost` is treated as a secure context).

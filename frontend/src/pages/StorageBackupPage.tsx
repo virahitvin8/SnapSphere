@@ -51,13 +51,15 @@ export function StorageBackupPage() {
   const [overview, setOverview] = useState<StorageOverviewResponse | null>(null);
   const [loadingOverview, setLoadingOverview] = useState(false);
 
-  const [driveConfigGuide, setDriveConfigGuide] = useState<{
+  const [providerConfigGuide, setProviderConfigGuide] = useState<{
+    provider: 'google_drive' | 'supabase' | 'r2';
     message: string;
     requiredEnv: string[];
   } | null>(null);
   const [connectingDrive, setConnectingDrive] = useState(false);
 
   const [syncingEventId, setSyncingEventId] = useState<string | null>(null);
+  const [syncingSupabaseId, setSyncingSupabaseId] = useState<string | null>(null);
   const [manifestLoadingId, setManifestLoadingId] = useState<string | null>(null);
   const [csvLoadingId, setCsvLoadingId] = useState<string | null>(null);
 
@@ -129,7 +131,7 @@ export function StorageBackupPage() {
       return;
     }
     setConnectingDrive(true);
-    setDriveConfigGuide(null);
+    setProviderConfigGuide(null);
     try {
       const res = await api.getGoogleDriveAuthUrl({
         redirect_uri: `${window.location.origin}/storage`,
@@ -138,7 +140,8 @@ export function StorageBackupPage() {
         window.location.assign(res.auth_url);
         return;
       }
-      setDriveConfigGuide({
+      setProviderConfigGuide({
+        provider: 'google_drive',
         message:
           'Google Drive OAuth credentials are not configured on this server environment yet.',
         requiredEnv: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'],
@@ -148,7 +151,8 @@ export function StorageBackupPage() {
         const reqEnv = Array.isArray(err.details?.required_env)
           ? (err.details?.required_env as string[])
           : ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'];
-        setDriveConfigGuide({
+        setProviderConfigGuide({
+          provider: 'google_drive',
           message: err.message,
           requiredEnv: reqEnv,
         });
@@ -199,9 +203,17 @@ export function StorageBackupPage() {
     }
   }
 
-  async function handleSyncBackup(ev: EventStorageBreakdownDTO) {
-    setSyncingEventId(ev.event_id);
-    const targetProvider = overview?.google_drive_connected ? 'google_drive' : 'local';
+  async function handleSyncBackup(
+    ev: EventStorageBreakdownDTO,
+    explicitProvider?: 'google_drive' | 'local' | 'supabase'
+  ) {
+    const targetProvider =
+      explicitProvider ?? (overview?.google_drive_connected ? 'google_drive' : 'local');
+    if (targetProvider === 'supabase') {
+      setSyncingSupabaseId(ev.event_id);
+    } else {
+      setSyncingEventId(ev.event_id);
+    }
     try {
       const res = await api.syncBackup(ev.event_id, {
         target_provider: targetProvider,
@@ -215,17 +227,28 @@ export function StorageBackupPage() {
       await refreshEvents();
     } catch (err) {
       if (err instanceof SnapSphereApiError && err.status === 503) {
-        setDriveConfigGuide({
+        const provider = String(err.details?.provider || targetProvider);
+        const reqEnv = Array.isArray(err.details?.required_env)
+          ? (err.details?.required_env as string[])
+          : provider === 'supabase'
+            ? ['SUPABASE_URL', 'SUPABASE_SECRET_KEY']
+            : ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'];
+        setProviderConfigGuide({
+          provider: provider === 'supabase' ? 'supabase' : provider === 'r2' ? 'r2' : 'google_drive',
           message: err.message,
-          requiredEnv: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'],
+          requiredEnv: reqEnv,
         });
-        toast.info('Google Drive not configured', 'Connect Drive OAuth first or use local backup.');
+        toast.info(
+          provider === 'supabase' ? 'Supabase key needed' : 'Google Drive not configured',
+          'See environment configuration guidance below.'
+        );
       } else {
         const msg = err instanceof SnapSphereApiError ? err.message : 'Backup sync failed.';
         toast.error('Sync failed', msg);
       }
     } finally {
       setSyncingEventId(null);
+      setSyncingSupabaseId(null);
     }
   }
 
@@ -388,13 +411,20 @@ export function StorageBackupPage() {
                   <span>Application storage</span>
                 </div>
                 <StatusPill
-                  status="active"
-                  label={overview?.default_provider === 'r2' ? 'Cloudflare R2' : 'Local private vault'}
+                  status={overview?.supabase_configured ? 'connected' : 'active'}
+                  label={
+                    overview?.default_provider === 'r2'
+                      ? 'Cloudflare R2'
+                      : overview?.supabase_configured || overview?.default_provider === 'supabase'
+                        ? 'Supabase Cloud'
+                        : 'Local private vault'
+                  }
                 />
               </div>
               <p className="mt-2.5 text-[14px] leading-[1.55] text-[#594B69]">
-                Event metadata, face descriptors, and search sessions stay isolated in the
-                application database. Originals are served only through scoped, expiring tokens.
+                Event metadata and 128-d pgvector face descriptors run on PostgreSQL. Originals stay
+                private in local disk, Supabase Storage ({overview?.supabase_bucket || 'snapsphere-media'}),
+                or R2.
               </p>
             </div>
             <div className="mt-5">
@@ -474,45 +504,78 @@ export function StorageBackupPage() {
         </div>
       </Panel>
 
-      {/* Google Drive 503 Setup Guidance Callout */}
-      {driveConfigGuide && (
+      {/* Cloud Provider 503 Setup Guidance Callout */}
+      {providerConfigGuide && (
         <div
           role="region"
-          aria-label="Google Drive configuration guide"
+          aria-label="Storage provider configuration guide"
           className="rounded-[12px] border border-[#E3C996] bg-[#F7ECDA] p-5 text-[#241238]"
         >
           <div className="flex items-start gap-3">
             <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[#6C4712]" aria-hidden="true" />
             <div className="min-w-0 flex-1 space-y-2">
               <h2 className="font-serif-studio text-[20px] font-medium text-[#241238]">
-                Google Drive OAuth setup required on server
+                {providerConfigGuide.provider === 'supabase'
+                  ? 'Supabase Storage secret key required on server'
+                  : 'Google Drive OAuth setup required on server'}
               </h2>
-              <p className="text-[14px] leading-[1.55] text-[#6C4712]">{driveConfigGuide.message}</p>
+              <p className="text-[14px] leading-[1.55] text-[#6C4712]">
+                {providerConfigGuide.message}
+              </p>
               <div className="text-[13px] text-[#241238]">
-                <p className="font-medium">To enable Drive event folders in this environment:</p>
+                <p className="font-medium">
+                  {providerConfigGuide.provider === 'supabase'
+                    ? 'To enable free Supabase Storage cloud sync in backend/.env:'
+                    : 'To enable Drive event folders in this environment:'}
+                </p>
                 <ul className="mt-1.5 list-disc space-y-1 pl-5 text-[#6C4712]">
-                  <li>
-                    Create OAuth 2.0 Web credentials in Google Cloud Console with authorized
-                    redirect URI{' '}
-                    <code className="font-mono-studio rounded bg-white/75 px-1.5 py-0.5 text-[12px] text-[#241238]">
-                      {window.location.origin}/storage
-                    </code>
-                    .
-                  </li>
-                  <li>
-                    Set server environment variables:{' '}
-                    <code className="font-mono-studio rounded bg-white/75 px-1.5 py-0.5 text-[12px] text-[#241238]">
-                      {driveConfigGuide.requiredEnv.join(', ')}
-                    </code>
-                    .
-                  </li>
-                  <li>
-                    SnapSphere requests only{' '}
-                    <code className="font-mono-studio rounded bg-white/75 px-1.5 py-0.5 text-[12px] text-[#241238]">
-                      https://www.googleapis.com/auth/drive.file
-                    </code>{' '}
-                    (visible event folders; never hidden appDataFolder).
-                  </li>
+                  {providerConfigGuide.provider === 'supabase' ? (
+                    <>
+                      <li>
+                        Open Supabase API Keys settings, copy your secret key (`sb_secret_...`), and
+                        set `SUPABASE_SECRET_KEY` in `backend/.env`.
+                      </li>
+                      <li>
+                        Required server environment variables:{' '}
+                        <code className="font-mono-studio rounded bg-white/75 px-1.5 py-0.5 text-[12px] text-[#241238]">
+                          {providerConfigGuide.requiredEnv.join(', ')}
+                        </code>
+                        .
+                      </li>
+                      <li>
+                        Originals sync into private bucket{' '}
+                        <code className="font-mono-studio rounded bg-white/75 px-1.5 py-0.5 text-[12px] text-[#241238]">
+                          {overview?.supabase_bucket || 'snapsphere-media'}
+                        </code>{' '}
+                        (zero public bucket browsing).
+                      </li>
+                    </>
+                  ) : (
+                    <>
+                      <li>
+                        Create OAuth 2.0 Web credentials in Google Cloud Console with authorized
+                        redirect URI{' '}
+                        <code className="font-mono-studio rounded bg-white/75 px-1.5 py-0.5 text-[12px] text-[#241238]">
+                          {window.location.origin}/storage
+                        </code>
+                        .
+                      </li>
+                      <li>
+                        Set server environment variables:{' '}
+                        <code className="font-mono-studio rounded bg-white/75 px-1.5 py-0.5 text-[12px] text-[#241238]">
+                          {providerConfigGuide.requiredEnv.join(', ')}
+                        </code>
+                        .
+                      </li>
+                      <li>
+                        SnapSphere requests only{' '}
+                        <code className="font-mono-studio rounded bg-white/75 px-1.5 py-0.5 text-[12px] text-[#241238]">
+                          https://www.googleapis.com/auth/drive.file
+                        </code>{' '}
+                        (visible event folders; never hidden appDataFolder).
+                      </li>
+                    </>
+                  )}
                 </ul>
               </div>
             </div>
@@ -547,9 +610,11 @@ export function StorageBackupPage() {
                       label={
                         ev.storage_provider === 'google_drive'
                           ? 'Google Drive'
-                          : ev.storage_provider === 'r2'
-                            ? 'Cloudflare R2'
-                            : 'Local storage'
+                          : ev.storage_provider === 'supabase'
+                            ? 'Supabase Cloud'
+                            : ev.storage_provider === 'r2'
+                              ? 'Cloudflare R2'
+                              : 'Local storage'
                       }
                     />
                   </div>
@@ -593,6 +658,15 @@ export function StorageBackupPage() {
                     leftIcon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
                   >
                     Manifest
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    loading={syncingSupabaseId === ev.event_id}
+                    onClick={() => void handleSyncBackup(ev, 'supabase')}
+                    leftIcon={<Cloud className="h-3.5 w-3.5" aria-hidden="true" />}
+                  >
+                    Sync Supabase
                   </Button>
                   <Button
                     variant="secondary"

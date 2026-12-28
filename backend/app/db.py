@@ -36,17 +36,24 @@ def _configure_sqlite_pragmas(engine: AsyncEngine) -> None:
         cursor.close()
 
 
+def _configure_postgres_extensions(engine: AsyncEngine) -> None:
+    @event.listens_for(engine.sync_engine, "connect")
+    def _on_pg_connect(dbapi_connection, _connection_record) -> None:  # type: ignore[no-untyped-def]
+        cursor = dbapi_connection.cursor()
+        cursor.execute("SET search_path TO public, extensions;")
+        cursor.close()
+
+
 def create_engine_and_session_factory(settings: Settings | None = None) -> tuple[AsyncEngine, async_sessionmaker[AsyncSession]]:
     """Create or configure an async SQLAlchemy engine and session factory."""
     cfg = settings or get_settings()
-    db_url = cfg.resolved_database_url
+    db_url, connect_args = cfg.async_engine_url_and_args()
 
     if cfg.is_sqlite and ":memory:" not in db_url:
         sqlite_path_str = db_url.replace("sqlite+aiosqlite:///", "", 1)
         if sqlite_path_str:
             Path(sqlite_path_str).parent.mkdir(parents=True, exist_ok=True)
 
-    connect_args = {"check_same_thread": False} if cfg.is_sqlite else {}
     engine = create_async_engine(
         db_url,
         echo=cfg.app_debug,
@@ -55,6 +62,8 @@ def create_engine_and_session_factory(settings: Settings | None = None) -> tuple
     )
     if cfg.is_sqlite:
         _configure_sqlite_pragmas(engine)
+    elif cfg.is_postgres:
+        _configure_postgres_extensions(engine)
 
     factory = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
     return engine, factory
@@ -132,11 +141,13 @@ async def init_db(engine: AsyncEngine | None = None) -> None:
     settings = get_settings()
 
     if settings.is_postgres:
-        # In Postgres production, ensure extensions and canonical tables exist
+        # In Postgres/Supabase production, run Base.metadata.create_all only if schema isn't migrated yet
         async with target_engine.begin() as conn:
-            await conn.execute(text('CREATE EXTENSION IF NOT EXISTS "pgcrypto";'))
-            await conn.execute(text('CREATE EXTENSION IF NOT EXISTS "vector";'))
-            await conn.run_sync(Base.metadata.create_all)
+            has_events = (await conn.execute(text("SELECT to_regclass('public.events');"))).scalar_one_or_none()
+            if has_events is None:
+                await conn.execute(text('CREATE EXTENSION IF NOT EXISTS "pgcrypto" WITH SCHEMA extensions;'))
+                await conn.execute(text('CREATE EXTENSION IF NOT EXISTS "vector" WITH SCHEMA extensions;'))
+                await conn.run_sync(Base.metadata.create_all)
     else:
         async with target_engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)

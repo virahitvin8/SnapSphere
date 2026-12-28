@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any
 
 from sqlalchemy import (
@@ -21,7 +21,8 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy.types import TypeDecorator
+from sqlalchemy.dialects import postgresql as pg_dialect
+from sqlalchemy.types import TypeDecorator, UserDefinedType
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -48,15 +49,48 @@ def format_utc_iso(dt: datetime | None) -> str | None:
     return dt.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
+class UUIDVariant(TypeDecorator[str]):
+    """Uses native UUID in PostgreSQL and String(36) in SQLite."""
+
+    impl = String(36)
+    cache_ok = True
+
+    def load_dialect_impl(self, dialect: Any) -> Any:
+        if dialect.name == "postgresql":
+            return dialect.type_descriptor(pg_dialect.UUID(as_uuid=False))
+        return dialect.type_descriptor(String(36))
+
+    def process_bind_param(self, value: Any, dialect: Any) -> str | None:
+        if value is None:
+            return None
+        return str(value)
+
+    def process_result_value(self, value: Any, dialect: Any) -> str | None:
+        if value is None:
+            return None
+        return str(value)
+
+
 class UTCDateTimeText(TypeDecorator[datetime]):
-    """Stores UTC datetimes as ISO-8601 strings in SQLite TEXT / TIMESTAMPTZ compatible text."""
+    """Uses native TIMESTAMPTZ in PostgreSQL and ISO-8601 Text in SQLite."""
 
     impl = Text
     cache_ok = True
 
-    def process_bind_param(self, value: datetime | str | None, dialect: Any) -> str | None:
+    def load_dialect_impl(self, dialect: Any) -> Any:
+        if dialect.name == "postgresql":
+            return dialect.type_descriptor(pg_dialect.TIMESTAMP(timezone=True))
+        return dialect.type_descriptor(Text())
+
+    def process_bind_param(self, value: datetime | str | None, dialect: Any) -> datetime | str | None:
         if value is None:
             return None
+        if dialect.name == "postgresql":
+            if isinstance(value, str):
+                normalized = value.replace("Z", "+00:00") if value.endswith("Z") else value
+                dt = datetime.fromisoformat(normalized)
+                return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+            return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
         if isinstance(value, str):
             return value
         return format_utc_iso(value)
@@ -71,15 +105,57 @@ class UTCDateTimeText(TypeDecorator[datetime]):
         return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
-class JSONText(TypeDecorator[Any]):
-    """Stores JSON objects/arrays in SQLite TEXT columns with automatic serialization."""
+class DateStringVariant(TypeDecorator[str]):
+    """Uses native DATE in PostgreSQL and YYYY-MM-DD Text in SQLite."""
 
     impl = Text
     cache_ok = True
 
-    def process_bind_param(self, value: Any, dialect: Any) -> str | None:
+    def load_dialect_impl(self, dialect: Any) -> Any:
+        if dialect.name == "postgresql":
+            return dialect.type_descriptor(pg_dialect.DATE())
+        return dialect.type_descriptor(Text())
+
+    def process_bind_param(self, value: date | str | None, dialect: Any) -> date | str | None:
         if value is None:
             return None
+        if isinstance(value, str):
+            cleaned = value.strip()
+            if not cleaned:
+                return None
+            if dialect.name == "postgresql":
+                return date.fromisoformat(cleaned[:10])
+            return cleaned
+        if dialect.name == "postgresql":
+            return value
+        return value.isoformat()
+
+    def process_result_value(self, value: date | str | None, dialect: Any) -> str | None:
+        if value is None:
+            return None
+        if isinstance(value, date):
+            return value.isoformat()
+        return str(value)
+
+
+class JSONText(TypeDecorator[Any]):
+    """Uses native JSONB in PostgreSQL and serialized JSON Text in SQLite."""
+
+    impl = Text
+    cache_ok = True
+
+    def load_dialect_impl(self, dialect: Any) -> Any:
+        if dialect.name == "postgresql":
+            return dialect.type_descriptor(pg_dialect.JSONB(astext_type=Text()))
+        return dialect.type_descriptor(Text())
+
+    def process_bind_param(self, value: Any, dialect: Any) -> Any:
+        if value is None:
+            return None
+        if dialect.name == "postgresql":
+            if isinstance(value, str):
+                return json.loads(value)
+            return value
         if isinstance(value, str):
             return value
         return json.dumps(value, separators=(",", ":"), ensure_ascii=False)
@@ -92,12 +168,50 @@ class JSONText(TypeDecorator[Any]):
         return json.loads(value)
 
 
+class ExtensionsVectorType(UserDefinedType[Any]):
+    """PostgreSQL vector(N) bound to Supabase extensions.vector(N)."""
+
+    cache_ok = True
+
+    def __init__(self, dim: int = 128) -> None:
+        self.dim = dim
+
+    def get_col_spec(self, **_kw: Any) -> str:
+        return f"extensions.vector({self.dim})"
+
+
+class Vector128Variant(TypeDecorator[Any]):
+    """Stores 128-d pgvector in PostgreSQL and nullable placeholder in SQLite."""
+
+    impl = LargeBinary
+    cache_ok = True
+
+    def load_dialect_impl(self, dialect: Any) -> Any:
+        if dialect.name == "postgresql":
+            return dialect.type_descriptor(ExtensionsVectorType(128))
+        return dialect.type_descriptor(LargeBinary())
+
+    def process_bind_param(self, value: Any, dialect: Any) -> Any:
+        if value is None:
+            return None
+        if dialect.name == "postgresql":
+            if isinstance(value, str):
+                return value
+            return "[" + ",".join(f"{float(v):.8f}" for v in value) + "]"
+        if isinstance(value, (bytes, bytearray)):
+            return bytes(value)
+        return None
+
+    def process_result_value(self, value: Any, dialect: Any) -> Any:
+        return value
+
+
 class User(Base):
     """1. users — Registered hosts, admins, and optional linked accounts."""
 
     __tablename__ = "users"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    id: Mapped[str] = mapped_column(UUIDVariant, primary_key=True, default=new_uuid)
     email: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
     full_name: Mapped[str] = mapped_column(Text, nullable=False)
     password_hash: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -147,9 +261,9 @@ class Event(Base):
 
     __tablename__ = "events"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    id: Mapped[str] = mapped_column(UUIDVariant, primary_key=True, default=new_uuid)
     owner_user_id: Mapped[str] = mapped_column(
-        String(36),
+        UUIDVariant,
         ForeignKey("users.id", ondelete="CASCADE"),
         nullable=False,
     )
@@ -158,7 +272,7 @@ class Event(Base):
     function_type: Mapped[str] = mapped_column(Text, nullable=False)
     custom_function_label: Mapped[str | None] = mapped_column(Text, nullable=True)
     host_name: Mapped[str] = mapped_column(Text, nullable=False)
-    event_date: Mapped[str | None] = mapped_column(Text, nullable=True)
+    event_date: Mapped[str | None] = mapped_column(DateStringVariant, nullable=True)
     venue: Mapped[str | None] = mapped_column(Text, nullable=True)
     welcome_line: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="qr_ready")
@@ -201,7 +315,7 @@ class Event(Base):
             name="chk_events_publish_state",
         ),
         CheckConstraint(
-            "storage_provider IN ('local', 'r2', 'google_drive')",
+            "storage_provider IN ('local', 'r2', 'google_drive', 'supabase')",
             name="chk_events_storage_provider",
         ),
         CheckConstraint("retention_days BETWEEN 1 AND 3650", name="chk_events_retention_days"),
@@ -243,14 +357,14 @@ class EventMember(Base):
 
     __tablename__ = "event_members"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    id: Mapped[str] = mapped_column(UUIDVariant, primary_key=True, default=new_uuid)
     event_id: Mapped[str] = mapped_column(
-        String(36),
+        UUIDVariant,
         ForeignKey("events.id", ondelete="CASCADE"),
         nullable=False,
     )
     user_id: Mapped[str | None] = mapped_column(
-        String(36),
+        UUIDVariant,
         ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True,
     )
@@ -261,7 +375,7 @@ class EventMember(Base):
     invite_token_hint: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending")
     invited_by_user_id: Mapped[str | None] = mapped_column(
-        String(36),
+        UUIDVariant,
         ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True,
     )
@@ -287,19 +401,19 @@ class UploadBatch(Base):
 
     __tablename__ = "upload_batches"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    id: Mapped[str] = mapped_column(UUIDVariant, primary_key=True, default=new_uuid)
     event_id: Mapped[str] = mapped_column(
-        String(36),
+        UUIDVariant,
         ForeignKey("events.id", ondelete="CASCADE"),
         nullable=False,
     )
     uploaded_by_user_id: Mapped[str | None] = mapped_column(
-        String(36),
+        UUIDVariant,
         ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True,
     )
     event_member_id: Mapped[str | None] = mapped_column(
-        String(36),
+        UUIDVariant,
         ForeignKey("event_members.id", ondelete="SET NULL"),
         nullable=True,
     )
@@ -335,19 +449,19 @@ class MediaAsset(Base):
 
     __tablename__ = "media_assets"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    id: Mapped[str] = mapped_column(UUIDVariant, primary_key=True, default=new_uuid)
     event_id: Mapped[str] = mapped_column(
-        String(36),
+        UUIDVariant,
         ForeignKey("events.id", ondelete="CASCADE"),
         nullable=False,
     )
     batch_id: Mapped[str | None] = mapped_column(
-        String(36),
+        UUIDVariant,
         ForeignKey("upload_batches.id", ondelete="SET NULL"),
         nullable=True,
     )
     uploaded_by_member_id: Mapped[str | None] = mapped_column(
-        String(36),
+        UUIDVariant,
         ForeignKey("event_members.id", ondelete="SET NULL"),
         nullable=True,
     )
@@ -379,7 +493,7 @@ class MediaAsset(Base):
 
     __table_args__ = (
         CheckConstraint("media_type IN ('photo', 'video')", name="chk_media_type"),
-        CheckConstraint("storage_provider IN ('local', 'r2', 'google_drive')", name="chk_media_storage_provider"),
+        CheckConstraint("storage_provider IN ('local', 'r2', 'google_drive', 'supabase')", name="chk_media_storage_provider"),
         CheckConstraint(
             "processing_status IN ('created', 'uploading', 'uploaded', 'verified', 'deduplicated', "
             "'preview_generated', 'face_indexing', 'ready', 'retry_wait', 'failed')",
@@ -406,15 +520,16 @@ class FaceOccurrence(Base):
 
     __tablename__ = "face_occurrences"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    id: Mapped[str] = mapped_column(UUIDVariant, primary_key=True, default=new_uuid)
     event_id: Mapped[str] = mapped_column(
-        String(36),
+        UUIDVariant,
         ForeignKey("events.id", ondelete="CASCADE"),
         nullable=False,
     )
-    media_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    media_id: Mapped[str] = mapped_column(UUIDVariant, nullable=False)
     face_index: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    embedding_blob: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    embedding: Mapped[Any | None] = mapped_column(Vector128Variant, nullable=True)
+    embedding_blob: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     embedding_dim: Mapped[int] = mapped_column(Integer, nullable=False, default=128)
     bbox_json: Mapped[dict[str, Any]] = mapped_column(JSONText, nullable=False)
     det_score: Mapped[float] = mapped_column(Float, nullable=False)
@@ -457,9 +572,9 @@ class SearchSession(Base):
 
     __tablename__ = "search_sessions"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    id: Mapped[str] = mapped_column(UUIDVariant, primary_key=True, default=new_uuid)
     event_id: Mapped[str] = mapped_column(
-        String(36),
+        UUIDVariant,
         ForeignKey("events.id", ondelete="CASCADE"),
         nullable=False,
     )
@@ -481,7 +596,7 @@ class SearchSession(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTimeText, nullable=False, default=utc_now)
 
     __table_args__ = (
-        CheckConstraint("consent_given = 1", name="chk_search_consent"),
+        CheckConstraint("consent_given = TRUE", name="chk_search_consent"),
         CheckConstraint("precision_mode IN ('strict', 'balanced')", name="chk_search_precision"),
         Index("idx_search_sessions_event", "event_id"),
         Index("idx_search_sessions_expires", "expires_at"),
@@ -495,14 +610,14 @@ class Download(Base):
 
     __tablename__ = "downloads"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    id: Mapped[str] = mapped_column(UUIDVariant, primary_key=True, default=new_uuid)
     event_id: Mapped[str] = mapped_column(
-        String(36),
+        UUIDVariant,
         ForeignKey("events.id", ondelete="CASCADE"),
         nullable=False,
     )
     search_session_id: Mapped[str | None] = mapped_column(
-        String(36),
+        UUIDVariant,
         ForeignKey("search_sessions.id", ondelete="SET NULL"),
         nullable=True,
     )
@@ -530,14 +645,14 @@ class ActivityLog(Base):
 
     __tablename__ = "activity_logs"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    id: Mapped[str] = mapped_column(UUIDVariant, primary_key=True, default=new_uuid)
     event_id: Mapped[str | None] = mapped_column(
-        String(36),
+        UUIDVariant,
         ForeignKey("events.id", ondelete="CASCADE"),
         nullable=True,
     )
     actor_user_id: Mapped[str | None] = mapped_column(
-        String(36),
+        UUIDVariant,
         ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True,
     )

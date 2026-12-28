@@ -1741,7 +1741,7 @@ def configure_logging(verbose: bool = False) -> logging.Logger:
     return logger
 
 
-WATCHER_VERSION = "0.3.0"
+WATCHER_VERSION = "0.3.1"
 GITHUB_RELEASES_API = "https://api.github.com/repos/virahitvin8/SnapSphere/releases/latest"
 
 
